@@ -162,3 +162,85 @@ export function nodeById(net: NetworkSnapshot, id: number): NodeRecord | undefin
 export function rateIsStale(net: NetworkSnapshot, readAt: string, policy: Policy): boolean {
   return consensusSeconds(readAt) - consensusSeconds(net.rateTimestamp) > policy.maxRateAgeSeconds;
 }
+
+// --------------------------------------------------------------- exact fractions
+
+/** An exact rational. Token fees are rationals on the chain, so they stay rationals here. */
+export type Fraction = { readonly n: bigint; readonly d: bigint };
+
+function gcd(a: bigint, b: bigint): bigint {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y) { const t = x % y; x = y; y = t; }
+  return x;
+}
+
+export function addFractions(a: Fraction, b: Fraction): Fraction {
+  if (a.d === 0n || b.d === 0n) throw new Error("fraction with a zero denominator");
+  const n = a.n * b.d + b.n * a.d;
+  const d = a.d * b.d;
+  const g = gcd(n, d);
+  return g === 0n ? { n: 0n, d: 1n } : { n: n / g, d: d / g };
+}
+
+/**
+ * A fraction as a percentage string, exact, with trailing zeros trimmed.
+ *
+ * Done in BigInt rather than with floats because a token's fee is an exact
+ * rational on the chain and several of them get summed before a holder reads
+ * the total. To be accurate about why: this is a latent defect, not a live
+ * one. Across all 74 fee-charging tokens in the recorded mainnet sweep, the
+ * float sum prints identically to the exact value — `MOUTH` (`0.0.4929186`)
+ * sums to the double 6.0010000000000003, which JavaScript prints as `6.001`
+ * because it emits the shortest form that round-trips. That is luck rather
+ * than correctness, and `7% + 0.1% + 0.01%` is a shape with no such luck: it
+ * gives `7.109999999999999`. No token charges that combination today, and a
+ * token could tomorrow, so the exact path costs nothing and is kept.
+ */
+export function percentString(f: Fraction, maxDecimals = 6): string {
+  if (f.d === 0n) throw new Error("fraction with a zero denominator");
+  const scale = 10n ** BigInt(maxDecimals);
+  const neg = (f.n < 0n) !== (f.d < 0n);
+  const n = f.n < 0n ? -f.n : f.n;
+  const d = f.d < 0n ? -f.d : f.d;
+  const scaled = (100n * n * scale) / d;
+  const whole = scaled / scale;
+  const frac = scaled % scale;
+  const sign = neg && scaled !== 0n ? "-" : "";
+  if (frac === 0n) return `${sign}${whole}`;
+  const s = frac.toString().padStart(maxDecimals, "0").replace(/0+$/, "");
+  return `${sign}${whole}.${s}`;
+}
+
+/**
+ * The node accounts a frozen transaction may be submitted to.
+ *
+ * Read from the live address book, never hardcoded. `@fallow/tx` used a
+ * constant `["0.0.3", "0.0.4", "0.0.5"]`, and **0.0.5 is not a live node
+ * account** — it belonged to node 2, the node this product exists to find.
+ * A wallet that happened to pick it would get INVALID_NODE_ACCOUNT, so one
+ * submission in three of a Fallow-built transaction would have failed, for
+ * exactly the reason Fallow sells findings about.
+ *
+ * Full-rate nodes are preferred so that a transaction is submitted to a node
+ * that is itself healthy, and the list is sorted so the choice is reproducible.
+ */
+export function submitNodeAccounts(net: NetworkSnapshot, count = 3): string[] {
+  const cap = rewardCap(net);
+  const ids = (ns: readonly NodeRecord[]) =>
+    ns.map((n) => n.node_account_id).filter((a): a is string => typeof a === "string" && a.length > 0);
+
+  const full = ids(net.nodes.filter((n) => n.reward_rate_start === cap));
+  const any = ids(net.nodes);
+  const pick = (full.length >= count ? full : any)
+    .slice()
+    .sort((a, b) => {
+      const na = Number(a.split(".")[2] ?? 0), nb = Number(b.split(".")[2] ?? 0);
+      return na - nb;
+    });
+
+  if (pick.length === 0) {
+    throw new Error("the address book returned no node_account_id; cannot freeze a transaction");
+  }
+  return pick.slice(0, Math.max(1, count));
+}
