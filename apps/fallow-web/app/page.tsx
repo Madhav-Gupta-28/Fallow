@@ -9,12 +9,27 @@ const EXAMPLES: ReadonlyArray<readonly [string, string]> = [
 async function go(formData: FormData) {
   "use server";
   const raw = String(formData.get("id") ?? "").trim();
+  // An empty submission used to redirect to `/scan/`, which matches no route,
+  // so clearing the pre-filled example and pressing Scan produced a bare 404
+  // instead of a sentence. Send it back here instead.
+  if (raw.length === 0) redirect("/?empty=1");
   redirect(`/scan/${encodeURIComponent(raw)}`);
 }
 
-export default function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ empty?: string }>;
+}) {
+  const { empty } = await searchParams;
   return (
     <main>
+      {empty ? (
+        <div className="err">
+          <strong>nothing to scan</strong>
+          <p>Paste a Hedera id — a shard.realm.num like 0.0.8428337, or a 0x address.</p>
+        </div>
+      ) : null}
       <h1 className="lede">
         Some of the HBAR on this ledger is deployed, and earning nothing at all.
       </h1>

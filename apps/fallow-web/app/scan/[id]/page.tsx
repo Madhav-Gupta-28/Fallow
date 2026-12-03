@@ -109,8 +109,16 @@ function Report({
         </div>
       ) : (
         <ul className="cards">
-          {bp.findings.map((f) => (
-            <Card key={f.id} f={f} />
+          {/*
+            Keyed by position, not by f.id. A finding id is a TYPE from the
+            catalogue, and several types legitimately occur more than once in
+            one scan — one `crypto-allowance-open` per spender, for instance.
+            Keying by id gave duplicate React keys on real ids: before the fee
+            findings were aggregated, token 0.0.4929186 rendered six cards all
+            keyed `transfer-tax-pct`.
+          */}
+          {bp.findings.map((f, i) => (
+            <Card key={`${f.id}:${i}`} f={f} />
           ))}
         </ul>
       )}
