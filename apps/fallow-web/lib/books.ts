@@ -50,6 +50,18 @@ export type BooksView = {
   readonly costPerFindingTinybar: string;
   readonly measured: MeasuredCost;
   readonly floorTinybar: string;
+  /**
+   * The accounts Fallow counts as its own, published with the figures they
+   * affect.
+   *
+   * This list decides whether revenue is "external", which is the one number
+   * in the books that must never flatter us. It drifted once: the deployment
+   * had a shorter list than the operator's machine, so a payment from a
+   * fixture account we created looked like a stranger's and the live page
+   * claimed a qualification it had not earned. Config that changes a claim
+   * belongs next to the claim.
+   */
+  readonly selfAccounts: readonly string[];
   readonly readAt: string;
   readonly hashscan: string | null;
 };
@@ -84,6 +96,7 @@ export async function readBooks(): Promise<BooksView> {
       updateAccount: UNIT_COSTS.updateAccount.toString(),
     },
     floorTinybar: DEFAULT_SPEND_POLICY.floorTinybar.toString(),
+    selfAccounts: [...SELF].sort(),
     batchSize: BATCH_SIZE,
     costPerFindingTinybar: costPerFinding(BATCH_SIZE).toString(),
     readAt,

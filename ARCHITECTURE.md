@@ -2394,6 +2394,19 @@ expensive section of this document and the reason the rest of it can be trusted.
     second account is required, which is also the honest position, since a self-payment was
     never going to be a counterparty. Creating that account is a **test fixture** and lives in
     `scripts/`, not on the signer, whose narrowness is a property worth keeping.
+45. **The live page claimed a qualification it had not earned, because config drifted.** The
+    deployed server's `FALLOW_SELF_ACCOUNTS` was set before the fixture buyer existed, so it
+    held one account where the operator's machine held two. A payment from an account **we
+    created, with the agent's own key** therefore looked like a stranger's, and
+    `/api/books` reported *"external-revenue: PROVEN — 19158557 tinybar from 0.0.10975892"* on
+    mainnet while the same reduction on the operator's machine read *"no payer yet that is not
+    one of our own accounts"*. Caught by running both and noticing they disagreed, which is
+    the only reason it was caught at all. Two fixes: the deployment's list is now copied from
+    `.env.local` rather than typed twice, and the books **publish the list** beside the figure
+    it governs, so a short one is visible to any reader instead of silently generous.
+    **Config that decides a claim belongs next to the claim** — and a Vercel environment
+    change needs a forced rebuild, because the first redeploy after the change served the old
+    value.
 
 ---
 

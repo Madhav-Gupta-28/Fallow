@@ -126,27 +126,29 @@ The architecture is complete and verified; the scanner and the page are built ag
 
 ## Is it profitable?
 
-Not yet on mainnet — but the whole loop is proved on **testnet**, and the page that reports it
-was built before the account existed, on purpose.
+**Yes, on mainnet** — three of the five requirements are proven on-chain, and the two that are
+not read honestly.
 
-| On testnet | |
+| On Hedera mainnet | |
 | --- | --- |
-| Topic | [`0.0.11718862`](https://hashscan.io/testnet/topic/0.0.11718862) |
-| Agent | [`0.0.10367270`](https://hashscan.io/testnet/account/0.0.10367270), staked to node 1 |
-| Findings | 3, committed under one Merkle root at sequence 1 |
-| Paid scan | settled from `0.0.11719233`, revenue booked at sequence 3 |
-| Qualifications | **3 of 5 proven**, computed from the topic |
+| Agent | [`0.0.10975841`](https://hashscan.io/mainnet/account/0.0.10975841), staked to node 43 |
+| Topic | [`0.0.10975851`](https://hashscan.io/mainnet/topic/0.0.10975851) |
+| seq 1 | `FINDING` — its own treasury unstaked, **published before it was fixed** |
+| seq 2, 4 | `BATCH` — 7 findings under two Merkle roots |
+| seq 3 | `COST` — 42,606,189 tinybar, reconciled from the chain |
+| seq 5 | `REVENUE` — a settled x402 payment |
+| Paid scan | [`/api/v1/scan/0.0.8428337`](https://fallow-hedera.vercel.app/api/v1/scan/0.0.8428337) — 402, then HBAR or USDC |
+| Books | [`/books`](https://fallow-hedera.vercel.app/books) · [`/api/receipts`](https://fallow-hedera.vercel.app/api/receipts) |
 
-The two still unmet are the honest ones: no third party has paid yet, and cumulative revenue
-does not yet cover cumulative cost. `external-revenue` reads *"no payer yet that is not one of
-our own accounts"* because the buyer used to prove the plumbing was created with the agent's
-own key — it proves the mechanism, not that anyone chose to pay.
+`external-revenue` reads *"no payer yet that is not one of our own accounts"*, because the
+buyer that proved the payment path was created with the agent's own key. It proves the
+mechanism, not that anyone chose to pay. `runs-without-topups` is false because cumulative
+revenue does not yet cover cumulative cost — most of which is the one-off topic creation.
 
-[`/books`](https://fallow-hedera.vercel.app/books) reduces Fallow's own revenue and costs from
-its Hedera Consensus Service topic and reports each of the five track requirements as proven
-or not — computed from messages the network timestamped, never asserted by the server. Right
-now it reads **0 of 5**. Each row flips when the chain says so and not before; a table that
-cannot display `false` is a brochure.
+The agent found **its own treasury unstaked**, published that finding at sequence 1, then fixed
+it. A receipt citing `finding_seq 1` is due when the first reward lands, and
+[`/api/receipts`](https://fallow-hedera.vercel.app/api/receipts) says whether it is owed — read-only,
+because publishing needs a key the deployed server does not hold.
 
 What is already settled is the arithmetic. One paid call earns **19,158,557 tinybar** ($0.01).
 One HCS message costs a measured **572,667 tinybar** — but a message carries a Merkle root over
@@ -183,7 +185,7 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 
 Two more things worth a minute:
 
-- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 44 things this project got wrong**,
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 45 things this project got wrong**,
   how each was caught and what it cost. Five were found by the verification harness
   disagreeing with the document, three by running a dependency instead of reading its README,
   and two by decoding the bytes of a transaction instead of trusting the method that built

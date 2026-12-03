@@ -135,6 +135,11 @@ export default async function BooksPage() {
         <dl>
           <dt>network</dt><dd>{v.network}</dd>
           <dt>agent</dt><dd>{v.agentAccount || "not created yet"}</dd>
+          <dt>counted as ours</dt>
+          <dd>
+            {v.selfAccounts.length > 0 ? v.selfAccounts.join(", ") : "none configured"} — revenue
+            from these is real but is not a customer, so it is excluded from the external figure
+          </dd>
           <dt>balance</dt><dd>{v.balanceStale ? "unknown" : `${hbar(v.balanceTinybar)} HBAR`}</dd>
           <dt>runway</dt><dd>{n(s.recordsOfRunway)} more records before the floor</dd>
           <dt>topic</dt>
