@@ -48,10 +48,11 @@ figure is reproducible with the verification harness in [`verify/`](verify/).
 | Accounts ≥100,000 HBAR staked to a node **not in the address book** | **578** — 318,561,493 HBAR ($16,627,636) |
 | Of those, on a node that **provably accrues zero** | **160** — 87,328,965 HBAR ($4,558,223) |
 | Accounts ≥100,000 HBAR unstaked and not declining rewards | **10,206** — forgoing 611,239,319 HBAR/yr (~$31.9M) |
-| Account-update transactions **network-wide, per day** | **151** |
+| Account updates **a user initiated**, network-wide, per day | **115** (171 total, 56 of them child transactions) |
 
-Ten thousand accounts in a correctable state, and 151 account updates a day across the
-whole network. Nobody is fixing this, because nobody is being told.
+Ten thousand accounts in a correctable state, and **115 account updates a day** that a
+person actually initiated, across the whole network. Nobody is fixing this, because nobody
+is being told.
 
 ## What was done when
 
@@ -113,7 +114,7 @@ The architecture is complete and verified; the scanner and the page are built ag
   and no signer; `fallow-tx` is the only package that touches the Hedera SDK and it holds no
   key; `fallow-agent` is the record format for the HCS topic, the replay that rebuilds state
   from it, and the income statement reduced from it; `fallow-x402` prices a call in HBAR,
-  which x402 will not do from a dollar price. **76 tests, all offline**, all over snapshots
+  which x402 will not do from a dollar price. **86 tests, all offline**, all over snapshots
   recorded from mainnet and against the installed payment package.
 
   All five input kinds scan: an account, a fungible token, an NFT collection, a contract and
@@ -142,15 +143,17 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
 | The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
-| The tests run with no network and no key | `pnpm install && pnpm test` → 76 pass |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 86 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 
 Two more things worth a minute:
 
-- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 30 things this project got wrong**,
-  how each was caught and what it cost. Four of them were found by the verification harness
-  disagreeing with the document, and three by running a dependency instead of reading its
-  README. It is the section to read if you want to know whether the rest is trustworthy.
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 38 things this project got wrong**,
+  how each was caught and what it cost. Five were found by the verification harness
+  disagreeing with the document, three by running a dependency instead of reading its README,
+  and two by decoding the bytes of a transaction instead of trusting the method that built
+  it — including a fix for a blanket NFT approval that was a valid signature over no effect.
+  It is the section to read if you want to know whether the rest is trustworthy.
 - **Every card on the page prints the endpoint, field and value it was decided from.** If a
   figure looks wrong, the thing to check is on the card, not in the source.
 
