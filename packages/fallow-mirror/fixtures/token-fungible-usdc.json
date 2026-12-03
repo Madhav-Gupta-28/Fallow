@@ -1,0 +1,56 @@
+{
+ "captured_at": "2026-12-03T14:04:00Z",
+ "expected_kind": "token",
+ "id": "0.0.456858",
+ "label": "USDC: a fungible token that can freeze and wipe",
+ "responses": {
+  "/accounts/0.0.456858": null,
+  "/contracts/0.0.456858": null,
+  "/tokens/0.0.456858": {
+   "admin_key": {
+    "_type": "ProtobufEncoded",
+    "key": "2a950108021290010a22122024699ed6c6ac0abfeefd95e88fe2b732a37caf3f59f56320032b858c0846269e0a2212204d95175813c29f7809dd6fb9f1aff61d2a06a885ff621328396127be3b950be30a2212204ec5418592161c95993c8813da6d6218d667b85fb61353c383db1edf1bac4f990a221220ca472a2af0203efd04484c2738ac002202fc35f338b70187f45437162549ca81"
+   },
+   "auto_renew_account": null,
+   "auto_renew_period": null,
+   "created_timestamp": "1632175205.445296000",
+   "custom_fees": {
+    "created_timestamp": "1632175205.445296000",
+    "fixed_fees": [],
+    "fractional_fees": []
+   },
+   "decimals": "6",
+   "deleted": false,
+   "expiry_timestamp": 1632175380000000000,
+   "fee_schedule_key": null,
+   "freeze_default": false,
+   "freeze_key": {
+    "_type": "ProtobufEncoded",
+    "key": "2a950108021290010a22122094f310b651327c0163d7f6257979e0b4e3fb4b61da23a9275b3a74b6a0126c010a2212207a23bc3635f0135ca902058f7eb5605e49642d87037fbe6c7897c5b878d7c1d20a22122093fbeb957df4172eac1781e1f0d41bf9bf6c1efc9ae379787d8e2bbaf6a2a45d0a221220cda5e1229b0cb5e121451f298fd8c5cb0c61770b7bc05432e536f3b075e1c607"
+   },
+   "initial_supply": "0",
+   "kyc_key": null,
+   "max_supply": "0",
+   "memo": "USDC HBAR",
+   "metadata": "",
+   "metadata_key": null,
+   "modified_timestamp": "1724954703.071334003",
+   "name": "USD Coin",
+   "pause_key": null,
+   "pause_status": "NOT_APPLICABLE",
+   "supply_key": {
+    "_type": "ProtobufEncoded",
+    "key": "2a950108021290010a22122026b09127b0b4def7f83a5beba784d2a19be2077bca65cbd39dedc3120b4940c30a221220bb45e5579d786dfed50ac2b1213cc2f5a5547c934dae84685ede4870b4d1e2eb0a2212200b582bfc360d813d566452437f0d76fadb81b04879ce6ffc18144af7a1a110b40a221220c96327386accd9a3b022e366078cc46418b4dcb1c05ff7359fdc4ea98e3409d8"
+   },
+   "supply_type": "INFINITE",
+   "symbol": "USDC",
+   "token_id": "0.0.456858",
+   "total_supply": "450010110000000",
+   "treasury_account_id": "0.0.439909",
+   "type": "FUNGIBLE_COMMON",
+   "wipe_key": null
+  },
+  "/topics/0.0.456858": null
+ },
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}

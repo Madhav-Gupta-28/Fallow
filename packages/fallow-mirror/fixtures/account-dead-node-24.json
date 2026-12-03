@@ -1,0 +1,99 @@
+{
+ "captured_at": "2026-12-03T14:03:58Z",
+ "expected_kind": "account",
+ "id": "0.0.11527",
+ "label": "staked to node 24: absent, but NOT provably zero",
+ "responses": {
+  "/accounts/0.0.11527": {
+   "account": "0.0.11527",
+   "alias": null,
+   "auto_renew_period": 2592000,
+   "balance": {
+    "balance": 1485468820261990,
+    "timestamp": "1789990593.810710702",
+    "tokens": []
+   },
+   "created_timestamp": "1569797107.627379000",
+   "decline_reward": false,
+   "deleted": false,
+   "ethereum_nonce": 0,
+   "evm_address": "0x0000000000000000000000000000000000002d07",
+   "expiry_timestamp": "1568556727.000000000",
+   "key": {
+    "_type": "ED25519",
+    "key": "522b78789a2d1c57058d68be5c2b25e532e298dcd3b386588748f31ca4182165"
+   },
+   "links": {
+    "next": "/api/v1/accounts/0.0.11527?timestamp=lt:1791122636.070000001"
+   },
+   "max_automatic_token_associations": 0,
+   "memo": "",
+   "pending_reward": 563262534206,
+   "receiver_sig_required": false,
+   "stake_period_start": "1778630400.000000000",
+   "staked_account_id": null,
+   "staked_node_id": 24,
+   "transactions": []
+  },
+  "/accounts/0.0.11527/allowances/crypto?limit=25": {
+   "allowances": [],
+   "links": {
+    "next": null
+   }
+  },
+  "/accounts/0.0.11527/allowances/nfts?limit=25": {
+   "allowances": [],
+   "links": {
+    "next": null
+   }
+  },
+  "/accounts/0.0.11527/allowances/tokens?limit=25": {
+   "allowances": [],
+   "links": {
+    "next": null
+   }
+  },
+  "/accounts/0.0.11527/rewards?limit=5&order=desc": {
+   "links": {
+    "next": "/api/v1/accounts/0.0.11527/rewards?limit=5&order=desc&timestamp=lt:1768142332.872420721"
+   },
+   "rewards": [
+    {
+     "account_id": "0.0.11527",
+     "amount": 2205623352319,
+     "timestamp": "1778795940.885252000"
+    },
+    {
+     "account_id": "0.0.11527",
+     "amount": 11335718255616,
+     "timestamp": "1776848772.484256107"
+    },
+    {
+     "account_id": "0.0.11527",
+     "amount": 256374281583,
+     "timestamp": "1768377331.764788744"
+    },
+    {
+     "account_id": "0.0.11527",
+     "amount": 127474218108,
+     "timestamp": "1768199735.808551612"
+    },
+    {
+     "account_id": "0.0.11527",
+     "amount": 10345363826304,
+     "timestamp": "1768142332.872420721"
+    }
+   ]
+  },
+  "/accounts/0.0.11527/tokens?limit=25": {
+   "links": {
+    "next": null
+   },
+   "tokens": []
+  },
+  "/contracts/0.0.11527": null,
+  "/tokens/0.0.11527": null,
+  "/topics/0.0.11527": null
+ },
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}

@@ -1,0 +1,99 @@
+{
+ "captured_at": "2026-12-03T14:03:47Z",
+ "expected_kind": "account",
+ "id": "0.0.8428337",
+ "label": "17.1M HBAR staked to node 2, which does not exist",
+ "responses": {
+  "/accounts/0.0.8428337": {
+   "account": "0.0.8428337",
+   "alias": null,
+   "auto_renew_period": 7776000,
+   "balance": {
+    "balance": 1717796845774936,
+    "timestamp": "1788958454.987558104",
+    "tokens": []
+   },
+   "created_timestamp": "1741448735.486521000",
+   "decline_reward": false,
+   "deleted": false,
+   "ethereum_nonce": 0,
+   "evm_address": "0x0000000000000000000000000000000000809b31",
+   "expiry_timestamp": "1749224735.486521000",
+   "key": {
+    "_type": "ED25519",
+    "key": "1ccc7fccd1f2f3d18847a8676012e033fc745f3f3cd6ab7652f7b7c4b06a59e2"
+   },
+   "links": {
+    "next": "/api/v1/accounts/0.0.8428337?timestamp=lt:1791122625.014000001"
+   },
+   "max_automatic_token_associations": 0,
+   "memo": "",
+   "pending_reward": 1374230720,
+   "receiver_sig_required": false,
+   "stake_period_start": "1753056000.000000000",
+   "staked_account_id": null,
+   "staked_node_id": 2,
+   "transactions": []
+  },
+  "/accounts/0.0.8428337/allowances/crypto?limit=25": {
+   "allowances": [],
+   "links": {
+    "next": null
+   }
+  },
+  "/accounts/0.0.8428337/allowances/nfts?limit=25": {
+   "allowances": [],
+   "links": {
+    "next": null
+   }
+  },
+  "/accounts/0.0.8428337/allowances/tokens?limit=25": {
+   "allowances": [],
+   "links": {
+    "next": null
+   }
+  },
+  "/accounts/0.0.8428337/rewards?limit=5&order=desc": {
+   "links": {
+    "next": "/api/v1/accounts/0.0.8428337/rewards?limit=5&order=desc&timestamp=lt:1748810033.641757273"
+   },
+   "rewards": [
+    {
+     "account_id": "0.0.8428337",
+     "amount": 8399984114,
+     "timestamp": "1753188283.138650000"
+    },
+    {
+     "account_id": "0.0.8428337",
+     "amount": 1425758396,
+     "timestamp": "1752631392.120464000"
+    },
+    {
+     "account_id": "0.0.8428337",
+     "amount": 5788866714,
+     "timestamp": "1752565688.596272000"
+    },
+    {
+     "account_id": "0.0.8428337",
+     "amount": 65788372490,
+     "timestamp": "1752229779.298500000"
+    },
+    {
+     "account_id": "0.0.8428337",
+     "amount": 118960723014,
+     "timestamp": "1748810033.641757273"
+    }
+   ]
+  },
+  "/accounts/0.0.8428337/tokens?limit=25": {
+   "links": {
+    "next": null
+   },
+   "tokens": []
+  },
+  "/contracts/0.0.8428337": null,
+  "/tokens/0.0.8428337": null,
+  "/topics/0.0.8428337": null
+ },
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}

@@ -1,0 +1,13 @@
+{
+ "captured_at": "2026-12-03T14:04:09Z",
+ "expected_kind": "not-scannable",
+ "id": "0.0.10975220",
+ "label": "a real schedule id: a valid id that is none of the four kinds",
+ "responses": {
+  "/accounts/0.0.10975220": null,
+  "/contracts/0.0.10975220": null,
+  "/tokens/0.0.10975220": null,
+  "/topics/0.0.10975220": null
+ },
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}

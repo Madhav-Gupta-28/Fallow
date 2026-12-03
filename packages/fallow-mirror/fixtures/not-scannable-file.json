@@ -1,0 +1,13 @@
+{
+ "captured_at": "2026-12-03T14:04:11Z",
+ "expected_kind": "not-scannable",
+ "id": "0.0.102",
+ "label": "the address-book file id: also none of the four kinds",
+ "responses": {
+  "/accounts/0.0.102": null,
+  "/contracts/0.0.102": null,
+  "/tokens/0.0.102": null,
+  "/topics/0.0.102": null
+ },
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}

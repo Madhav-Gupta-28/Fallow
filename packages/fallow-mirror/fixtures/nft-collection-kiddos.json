@@ -1,0 +1,69 @@
+{
+ "captured_at": "2026-12-03T14:04:02Z",
+ "expected_kind": "nft",
+ "id": "0.0.10972921",
+ "label": "an NFT collection with a raisable 5% royalty",
+ "responses": {
+  "/accounts/0.0.10972921": null,
+  "/contracts/0.0.10972921": null,
+  "/tokens/0.0.10972921": {
+   "admin_key": {
+    "_type": "ECDSA_SECP256K1",
+    "key": "02db1075358412cab5b4e11e64b65681f37952afb247b8d1b041e07333aaa0f3fd"
+   },
+   "auto_renew_account": "0.0.10972875",
+   "auto_renew_period": 7776000,
+   "created_timestamp": "1796091833.257247546",
+   "custom_fees": {
+    "created_timestamp": "1796091833.257247546",
+    "fixed_fees": [],
+    "royalty_fees": [
+     {
+      "all_collectors_are_exempt": false,
+      "amount": {
+       "denominator": 100,
+       "numerator": 5
+      },
+      "collector_account_id": "0.0.10972875",
+      "fallback_fee": null
+     }
+    ]
+   },
+   "decimals": "0",
+   "deleted": false,
+   "expiry_timestamp": 1803867815000000000,
+   "fee_schedule_key": {
+    "_type": "ED25519",
+    "key": "4978e28195f0fec25201b2036e4ebbbaf8e933e4ddb7903f673337f89fa6b118"
+   },
+   "freeze_default": false,
+   "freeze_key": null,
+   "initial_supply": "0",
+   "kyc_key": null,
+   "max_supply": "8888",
+   "memo": "",
+   "metadata": "",
+   "metadata_key": {
+    "_type": "ED25519",
+    "key": "8dad43cf55de0fa0e64e744cac163948a88bf9faad070218564936f2a9c063f2"
+   },
+   "modified_timestamp": "1796091833.257247546",
+   "name": "KIDDOs",
+   "pause_key": null,
+   "pause_status": "NOT_APPLICABLE",
+   "supply_key": {
+    "_type": "ED25519",
+    "key": "30dc61443886d5928986f38c9585a622f1f9451d73885a8a7d54e2dfb9b2b86c"
+   },
+   "supply_type": "FINITE",
+   "symbol": "KID",
+   "token_id": "0.0.10972921",
+   "total_supply": "500",
+   "treasury_account_id": "0.0.10972875",
+   "type": "NON_FUNGIBLE_UNIQUE",
+   "wipe_key": null
+  },
+  "/topics/0.0.10972921": null
+ },
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}
