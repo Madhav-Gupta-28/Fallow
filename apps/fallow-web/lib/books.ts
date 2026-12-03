@@ -57,7 +57,8 @@ export type BooksView = {
 const EMPTY_BOOKS: Books = {
   revenueByAsset: {}, costByAsset: {}, externalRevenueByAsset: {},
   externalPayers: [], ownPayers: [], findings: 0, receipts: 0, policies: 0,
-  batches: 0, realisedTinybar: 0n, unreadable: 0, firstSeq: null, lastSeq: null,
+  batches: 0, revenueEntries: 0, costEntries: 0,
+  realisedTinybar: 0n, unreadable: 0, firstSeq: null, lastSeq: null,
 };
 
 const net = (base: string): BooksView["network"] =>

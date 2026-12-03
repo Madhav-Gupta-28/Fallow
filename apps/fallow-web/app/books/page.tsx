@@ -86,7 +86,8 @@ export default async function BooksPage() {
             <tr><td>of which external</td><td className="v">{Object.entries(v.books.externalRevenueByAsset).map(([a, x]) => `${hbar(x)} (${a})`).join(", ") || "none"}</td><td>payer not one of ours</td></tr>
             <tr><td>Cost</td><td className="v">{hbar(s.costTinybar)} HBAR</td><td>sum of COST records</td></tr>
             <tr><td>Net</td><td className="v">{hbar(s.netTinybar)} HBAR</td><td>revenue less cost</td></tr>
-            <tr><td>Findings published</td><td className="v">{v.books.findings}</td><td>FINDING records</td></tr>
+            <tr><td>Findings published</td><td className="v">{v.books.findings}</td><td>FINDING records, plus everything the batches commit to</td></tr>
+            <tr><td>Paid calls</td><td className="v">{v.books.revenueEntries}</td><td>REVENUE records; the count, not the total</td></tr>
             <tr><td>Receipts settled</td><td className="v">{v.books.receipts}</td><td>RECEIPT records</td></tr>
             <tr><td>Solvency decisions</td><td className="v">{v.books.policies}</td><td>POLICY records</td></tr>
             <tr><td>Merkle batches</td><td className="v">{v.books.batches}</td><td>BATCH records; the findings above include everything they commit to</td></tr>
