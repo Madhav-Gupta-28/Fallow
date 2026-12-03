@@ -6,8 +6,10 @@ import {
 } from "./records.ts";
 import { net, orderingProblems, reduceBooks } from "./books.ts";
 import {
-  decideSpend, DEFAULT_SPEND_POLICY, priceClearsCost, sustainability, UNIT_COSTS,
+  costPerFinding, decideSpend, DEFAULT_SPEND_POLICY, measuredUnitCost, priceClearsCost,
+  priceFromCost, sustainability, UNIT_COSTS,
 } from "./policy.ts";
+import { leafHash, merkleProof, merkleRoot, verifyInclusion } from "./merkle.ts";
 import { replayTopic } from "./replay.ts";
 import { MirrorClient } from "@fallow/mirror";
 
@@ -299,4 +301,100 @@ test("every qualification reads false until the chain says otherwise", () => {
   assert.equal(s2.selfFunding, true);
   assert.ok(s2.qualifications.find((q) => q.id === "runs-without-topups")!.met);
   assert.ok(s2.marginPct! > 99, `margin ${s2.marginPct}%`);
+});
+
+// ------------------------------------------------------------------ batching
+
+const dig = (s: string) => blueprintDigest({ id: s });
+
+test("a batch commits to every finding in it, and each one stays provable", () => {
+  // This is the arithmetic the profitability question turns on: one HCS
+  // message for a hundred findings instead of a hundred messages.
+  const digests = Array.from({ length: 100 }, (_, i) => dig(`0.0.${i}`));
+  const root = merkleRoot(digests);
+  assert.match(root, /^[0-9a-f]{96}$/, "a SHA-384 root");
+
+  for (const i of [0, 1, 49, 98, 99]) {
+    const proof = merkleProof(digests, i);
+    assert.equal(verifyInclusion(digests[i]!, proof, root), true, `index ${i} did not verify`);
+    assert.ok(proof.length <= 7, `a 100-leaf proof is at most 7 steps, got ${proof.length}`);
+  }
+  // A digest that is not in the batch must not verify against the root.
+  assert.equal(verifyInclusion(dig("not-in-the-batch"), merkleProof(digests, 0), root), false);
+});
+
+test("one message for a hundred findings is a hundredfold cheaper, by division", () => {
+  assert.equal(costPerFinding(1), 572_667n);
+  assert.equal(costPerFinding(100), 5726n);
+  assert.equal(costPerFinding(1000), 572n);
+  assert.throws(() => costPerFinding(0), /at least one finding/);
+
+  // The margin on a paid call, before and after batching.
+  const price = 19_158_557n;
+  assert.ok(price / costPerFinding(1) >= 33n, "33x unbatched");
+  assert.ok(price / costPerFinding(100) >= 3345n, "over 3,000x batched");
+});
+
+test("a leaf can never be passed off as an inner node", () => {
+  // Without domain separation, sha(leafA || leafB) is both a valid inner node
+  // and a value someone could claim is a leaf, which lets a proof be forged.
+  const a = dig("a"), b = dig("b");
+  const root = merkleRoot([a, b]);
+  assert.notEqual(root, leafHash(a), "a two-leaf root is not either leaf");
+  assert.notEqual(leafHash(a), a, "a leaf is hashed, not used raw");
+  // The root of [a,b] must not itself verify as a leaf of a one-item batch.
+  assert.notEqual(merkleRoot([root]), root);
+});
+
+test("an odd tail is promoted, never paired with itself", () => {
+  // Pairing the last node with itself lets [a,b,c] and [a,b,c,c] share a root,
+  // so a batch of three could claim a fourth finding it never made.
+  const a = dig("a"), b = dig("b"), c = dig("c");
+  assert.notEqual(merkleRoot([a, b, c]), merkleRoot([a, b, c, c]),
+    "three findings and four must not produce the same root");
+  // And every member of the odd batch still verifies.
+  for (let i = 0; i < 3; i++) {
+    assert.equal(verifyInclusion([a, b, c][i]!, merkleProof([a, b, c], i), merkleRoot([a, b, c])), true);
+  }
+});
+
+test("a batch record round-trips and refuses a root that is not one", () => {
+  const root = merkleRoot([dig("x"), dig("y")]);
+  const rec: Record_ = { type: "BATCH", ts: "1796320300.0", root, count: 2, algo: "sha384-merkle-v1" };
+  assert.deepEqual(decodeRecord(encodeRecord(rec)), rec);
+
+  assert.throws(() => encodeRecord({ ...rec, root: "nope" } as Record_), BadRecord);
+  assert.throws(() => encodeRecord({ ...rec, count: 0 } as Record_), BadRecord);
+  assert.throws(() => decodeRecord(`BATCH|v1|1.0|${root}|2|sha256-merkle-v9`), BadRecord);
+  assert.throws(() => decodeRecord("BATCH|v1|1.0|short|2|sha384-merkle-v1"), BadRecord);
+});
+
+test("the books count what a batch commits to, not the number of messages", () => {
+  const root = merkleRoot([dig("x")]);
+  const batch: Record_ = { type: "BATCH", ts: "1.0", root, count: 250, algo: "sha384-merkle-v1" };
+  const books = reduceBooks([stamp(finding, 1), stamp(batch, 2)], SELF);
+
+  assert.equal(books.batches, 1, "one message");
+  assert.equal(books.findings, 251, "250 committed to, plus the one published on its own");
+  assert.deepEqual(books.revenueByAsset, {}, "a batch is not revenue");
+  assert.deepEqual(books.costByAsset, {}, "nor a cost");
+});
+
+test("the price follows measured cost, and cannot bolt on one noisy reading", () => {
+  const empty = reduceBooks([], SELF);
+  const m0 = measuredUnitCost(empty);
+  assert.equal(m0.fallback, true, "with no samples it uses the measured mainnet median");
+  assert.equal(m0.unitTinybar, UNIT_COSTS.publishRecord);
+
+  // A price derived at a 90% target margin from the unbatched cost.
+  const p = priceFromCost(UNIT_COSTS.publishRecord, 19_158_557n);
+  assert.ok(p > 0n);
+  // Rate limiting: it can move at most 25% from the previous price in one step.
+  const jump = priceFromCost(100_000_000n, 1_000_000n);
+  assert.ok(jump <= 1_250_000n, `moved to ${jump} in one step`);
+  const drop = priceFromCost(1n, 100_000_000n);
+  assert.ok(drop >= 75_000_000n, `dropped to ${drop} in one step`);
+  // And it is clamped either way.
+  assert.ok(priceFromCost(1n, 1_000_000n) >= 1_000_000n, "never below the floor price");
+  assert.throws(() => priceFromCost(1n, 1n, { targetMargin: 1 }), /between 0 and 1/);
 });
