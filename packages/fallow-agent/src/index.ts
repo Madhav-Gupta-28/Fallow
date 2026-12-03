@@ -2,7 +2,7 @@ export {
   BadRecord, blueprintDigest, canonicalJson, decodeRecord, encodeRecord,
   FIELD_SEP, MAX_RECORD_BYTES, RECORD_VERSION,
   type CostRecord, type FindingRecord, type ReceiptRecord, type Record_,
-  type PolicyRecord, type RevenueRecord, type StampedRecord,
+  type BatchRecord, type PolicyRecord, type RevenueRecord, type StampedRecord,
 } from "./records.ts";
 export {
   net, orderingProblems, reduceBooks,
@@ -10,7 +10,11 @@ export {
 } from "./books.ts";
 export { replayTopic, type Replay } from "./replay.ts";
 export {
-  decideSpend, DEFAULT_SPEND_POLICY, priceClearsCost, sustainability, UNIT_COSTS,
-  type Qualification, type SpendDecision, type SpendPolicy, type Stance,
-  type Sustainability,
+  leafHash, merkleProof, merkleRoot, rootFromProof, verifyInclusion, type ProofStep,
+} from "./merkle.ts";
+export {
+  costPerFinding, decideSpend, DEFAULT_SPEND_POLICY, measuredUnitCost, priceClearsCost,
+  priceFromCost, sustainability, UNIT_COSTS,
+  type MeasuredCost, type Qualification, type SpendDecision, type SpendPolicy,
+  type Stance, type Sustainability,
 } from "./policy.ts";

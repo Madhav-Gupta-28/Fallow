@@ -23,6 +23,8 @@ export type Books = {
   readonly receipts: number;
   /** Solvency decisions on the topic. Neither revenue nor cost. */
   readonly policies: number;
+  /** Merkle batches. `findings` already includes everything they commit to. */
+  readonly batches: number;
   readonly realisedTinybar: bigint;
   /** Lines on the topic this codec could not read. Reported, never ignored. */
   readonly unreadable: number;
@@ -61,7 +63,7 @@ export function reduceBooks(
   const ext = new Map<string, bigint>();
   const extPayers = new Set<string>();
   const ownPayers = new Set<string>();
-  let findings = 0, receipts = 0, policies = 0, realised = 0n;
+  let findings = 0, receipts = 0, policies = 0, batches = 0, realised = 0n;
   let firstSeq: number | null = null, lastSeq: number | null = null;
 
   for (const s of records) {
@@ -79,6 +81,12 @@ export function reduceBooks(
       add(cost, r.asset, amount(r.amountTinybar, at));
     } else if (r.type === "FINDING") {
       findings++;
+    } else if (r.type === "BATCH") {
+      // A batch commits to `count` findings for one message. Counting them as
+      // findings is what makes the volume figure honest: the work was done and
+      // committed to, it was simply recorded once rather than `count` times.
+      batches++;
+      findings += r.count;
     } else if (r.type === "POLICY") {
       // A solvency decision is neither revenue nor cost. It is counted so the
       // books disclose that the topic holds records they do not total.
@@ -95,7 +103,7 @@ export function reduceBooks(
     externalRevenueByAsset: obj(ext),
     externalPayers: [...extPayers].sort(),
     ownPayers: [...ownPayers].sort(),
-    findings, receipts, policies, realisedTinybar: realised, unreadable, firstSeq, lastSeq,
+    findings, receipts, policies, batches, realisedTinybar: realised, unreadable, firstSeq, lastSeq,
   };
 }
 
