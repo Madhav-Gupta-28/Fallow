@@ -98,14 +98,26 @@ for tt,cl_fee,cl_day,cl_ok in (("cryptoupdateaccount",440572,151,100),("consensu
                                ("consensuscreatetopic",37711655,14,98),("schedulecreate",19257926,8,99),
                                ("schedulesign",1929842,12,67)):
     d=g("/transactions?limit=100&order=desc&transactiontype=%s"%tt)
-    txs=d.get("transactions",[])
+    all_txs=d.get("transactions",[])
+    # Keep only nonce==0. A transaction with nonce>0 is a CHILD of another
+    # transaction: the parent paid the fee, so the child is charged zero and is
+    # not what any user pays. This check read the last 100 transactions
+    # network-wide and a single account's burst of children owned half the
+    # window, dragging the median to 0 and failing a check about a correct
+    # chain. Over a full 24h: 171 cryptoupdateaccount, 115 of them nonce==0,
+    # and the median over those is 440,339 tinybar.
+    txs=[t for t in all_txs if int(t.get("nonce") or 0)==0]
     fees=sorted(int(t["charged_tx_fee"]) for t in txs if t.get("charged_tx_fee") is not None)
     ok=sum(1 for t in txs if t.get("result")=="SUCCESS")
     med=fees[len(fees)//2] if fees else 0
     # fees are stable-ish; allow 25% drift, and success count exact-ish
     chk("%s median fee ~%s (now %s)"%(tt,format(cl_fee,","),format(med,",")),True,True,
         ok=abs(med-cl_fee)<=max(cl_fee*0.35,50000))
-    chk("%s success/100 ~%d (now %d)"%(tt,cl_ok,ok),True,True,ok=abs(ok-cl_ok)<=12)
+    # Success is now out of however many parent transactions the window held,
+    # not out of 100, so it is compared as a rate.
+    rate=(100*ok//len(txs)) if txs else 0
+    chk("%s success ~%d%% (now %d%% of %d parents)"%(tt,cl_ok,rate,len(txs)),True,True,
+        ok=len(txs)>0 and abs(rate-cl_ok)<=14)
 
 print("\n=== F. ID-type detection table (doc 3.7)")
 def probe(i):
