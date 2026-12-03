@@ -5,6 +5,9 @@ import {
   MAX_RECORD_BYTES, type Record_, type StampedRecord,
 } from "./records.ts";
 import { net, orderingProblems, reduceBooks } from "./books.ts";
+import {
+  decideSpend, DEFAULT_SPEND_POLICY, priceClearsCost, sustainability, UNIT_COSTS,
+} from "./policy.ts";
 import { replayTopic } from "./replay.ts";
 import { MirrorClient } from "@fallow/mirror";
 
@@ -210,4 +213,90 @@ test("a message that is not base64 at all is surfaced by the decoder, not swallo
     assert.equal(r.unreadable.length, 2, "both junk messages are reported");
     assert.deepEqual(r.unreadable.map((u) => u.sequenceNumber), [1, 2]);
   });
+});
+
+// ---------------------------------------------------------------- solvency
+
+const policyRec: Record_ = {
+  type: "POLICY", ts: "1796320200.000000000", stance: "frugal",
+  balanceTinybar: "150000000", reason: "below the frugal threshold",
+};
+
+test("a solvency decision round-trips and is neither revenue nor cost", () => {
+  assert.deepEqual(decodeRecord(encodeRecord(policyRec)), policyRec);
+  assert.throws(() => decodeRecord("POLICY|v1|1.0|reckless|1|why"), BadRecord);
+
+  const books = reduceBooks([stamp(revenue, 1), stamp(cost, 2), stamp(policyRec, 3)], SELF);
+  assert.equal(books.policies, 1);
+  assert.deepEqual(books.revenueByAsset, { "0.0.0": 19158n }, "a policy line adds no revenue");
+  assert.deepEqual(books.costByAsset, { "0.0.0": 572667n }, "and no cost");
+});
+
+test("unpaid work is what gets stopped first, because paid work pays for itself", () => {
+  // One paid call earns 19,158,557 tinybar and costs 572,667 to record: 33x.
+  // So paid work can never run the treasury down. A free scan can.
+  const comfortable = 5n * 100_000_000n;
+  const low = 150_000_000n;                 // above the floor, below frugal
+  const cost = UNIT_COSTS.publishRecord;
+
+  assert.equal(decideSpend(comfortable, cost, false).stance, "normal");
+  assert.equal(decideSpend(comfortable, cost, false).allowed, true);
+
+  assert.equal(decideSpend(low, cost, true).allowed, true, "paid work still runs");
+  assert.equal(decideSpend(low, cost, false).allowed, false, "free work is what stops");
+  assert.equal(decideSpend(low, cost, false).stance, "frugal");
+  assert.match(decideSpend(low, cost, false).reason, /the free scan still answers/);
+});
+
+test("the floor is one whole HBAR, and the reason is the staking arithmetic", () => {
+  // Below one whole HBAR, rewards accrue on zero whole HBAR, so the treasury's
+  // own income line silently becomes zero.
+  assert.equal(DEFAULT_SPEND_POLICY.floorTinybar, 100_000_000n);
+  const justAbove = 100_000_000n + UNIT_COSTS.publishRecord;
+  assert.equal(decideSpend(justAbove, UNIT_COSTS.publishRecord, true).allowed, true);
+  const justBelow = justAbove - 1n;
+  const d = decideSpend(justBelow, UNIT_COSTS.publishRecord, true);
+  assert.equal(d.allowed, false, "even paid work stops at the floor");
+  assert.equal(d.stance, "paused");
+  assert.match(d.reason, /zero whole HBAR/);
+});
+
+test("the price clears the measured cost by a wide margin", () => {
+  // 19,158,557 tinybar at $0.01 against one 572,667 tinybar HCS message.
+  const price = 19_158_557n;
+  assert.equal(priceClearsCost(price, UNIT_COSTS.publishRecord), true);
+  assert.ok(price / UNIT_COSTS.publishRecord >= 33n, "a 33x margin, measured both sides");
+  assert.equal(priceClearsCost(100n, UNIT_COSTS.publishRecord), false);
+});
+
+test("every qualification reads false until the chain says otherwise", () => {
+  // A judge table that cannot show false is a brochure.
+  const empty = reduceBooks([], SELF);
+  const s0 = sustainability(empty, 5n * 100_000_000n);
+  assert.equal(s0.qualifications.length, 5, "the five the track asks for");
+  assert.deepEqual(s0.qualifications.filter((q) => q.met).map((q) => q.id), [],
+    "nothing is claimed on an empty topic");
+  assert.equal(s0.selfFunding, false);
+  assert.equal(s0.marginPct, null, "no margin without revenue");
+  assert.ok(s0.recordsOfRunway > 600, `runway was ${s0.recordsOfRunway}`);
+
+  // Now a topic that actually proves them: external revenue, a cost, records.
+  const proven = reduceBooks(
+    [stamp(finding, 1), stamp(receipt, 2), stamp(revenue, 3), stamp(cost, 4)], SELF);
+  const s1 = sustainability(proven, 5n * 100_000_000n);
+  const met = s1.qualifications.filter((q) => q.met).map((q) => q.id).sort();
+  assert.deepEqual(met, ["earns-and-spends", "external-revenue", "ledger-on-hashscan", "own-input-paid"]);
+  // Revenue of 19,158 against a cost of 572,667 is a loss, so this one stays false.
+  assert.equal(s1.selfFunding, false, "one $0.01 call does not yet cover a record");
+  assert.ok(s1.netTinybar < 0n);
+
+  // Thirty-three calls do.
+  const many = reduceBooks(
+    [...Array.from({ length: 33 }, (_, i) =>
+      stamp({ ...revenue, amountTinybar: "19158557" } as Record_, i + 1)),
+      stamp(cost, 34)], SELF);
+  const s2 = sustainability(many, 5n * 100_000_000n);
+  assert.equal(s2.selfFunding, true);
+  assert.ok(s2.qualifications.find((q) => q.id === "runs-without-topups")!.met);
+  assert.ok(s2.marginPct! > 99, `margin ${s2.marginPct}%`);
 });
