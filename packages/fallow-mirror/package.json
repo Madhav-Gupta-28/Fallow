@@ -1,0 +1,9 @@
+{
+  "name": "@fallow/mirror",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The only package allowed to read the Hedera mirror node. Read-only by construction.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "node --test src/*.test.ts" }
+}
