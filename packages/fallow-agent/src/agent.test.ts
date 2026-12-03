@@ -1,0 +1,213 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  BadRecord, blueprintDigest, canonicalJson, decodeRecord, encodeRecord,
+  MAX_RECORD_BYTES, type Record_, type StampedRecord,
+} from "./records.ts";
+import { net, orderingProblems, reduceBooks } from "./books.ts";
+import { replayTopic } from "./replay.ts";
+import { MirrorClient } from "@fallow/mirror";
+
+const SELF = new Set(["0.0.9000001"]);
+
+const finding: Record_ = {
+  type: "FINDING", ts: "1796319038.000000000", target: "0.0.8428337",
+  findingId: "dead-node-zero", severity: "costed", hbarPerYear: "311366.130171",
+  usdPerYear: "16252.06", rate: "0.052196", txHash: "a".repeat(96),
+};
+const receipt: Record_ = {
+  type: "RECEIPT", ts: "1796319999.000000000", target: "0.0.8428337",
+  findingId: "dead-node-zero", fixTxId: "0.0.8428337@1796319500.000000000",
+  realisedTinybar: "85305789088", findingSeq: 1,
+};
+const revenue: Record_ = {
+  type: "REVENUE", ts: "1796320000.000000000", payer: "0.0.7777777",
+  amountTinybar: "19158", asset: "0.0.0", what: "scan 0.0.8428337",
+};
+const cost: Record_ = {
+  type: "COST", ts: "1796320100.000000000", payee: "0.0.98",
+  amountTinybar: "572667", asset: "0.0.0", what: "CONSENSUSSUBMITMESSAGE",
+};
+
+const stamp = (r: Record_, seq: number): StampedRecord =>
+  ({ record: r, sequenceNumber: seq, consensusTimestamp: `17963200${String(seq).padStart(2, "0")}.0` });
+
+test("every record round-trips through the line that goes on the topic", () => {
+  for (const r of [finding, receipt, revenue, cost]) {
+    const line = encodeRecord(r);
+    assert.deepEqual(decodeRecord(line), r, `${r.type} did not survive the round trip`);
+    assert.ok(Buffer.byteLength(line, "utf8") <= MAX_RECORD_BYTES, `${r.type} line is too long`);
+  }
+});
+
+test("a line stays inside one consensus message even at the longest plausible field widths", () => {
+  // The whole design rests on one record being one sequence number. If a
+  // record can exceed 1024 bytes the SDK chunks it, it becomes two entries,
+  // and finding_seq stops meaning what the receipt says it means.
+  const line = encodeRecord({ ...finding, target: "0.0.99999999999999999",
+    findingId: "a-deliberately-long-finding-identifier-that-nobody-would-write",
+    hbarPerYear: "999999999999.999999", usdPerYear: "99999999999.99" } as Record_);
+  assert.ok(Buffer.byteLength(line, "utf8") < 300, `a realistic worst case is ${Buffer.byteLength(line)} bytes`);
+});
+
+test("a field containing the separator is refused, not escaped into a different record", () => {
+  // what_was_sold is free text. A pipe in it would shift every later field and
+  // the record would decode successfully into something false, which is worse
+  // than failing.
+  assert.throws(() => encodeRecord({ ...revenue, what: "scan|0.0.1" } as Record_), BadRecord);
+  assert.throws(() => encodeRecord({ ...revenue, what: "scan\n0.0.1" } as Record_), BadRecord);
+  assert.throws(() => encodeRecord({ ...revenue, what: "" } as Record_), BadRecord);
+});
+
+test("a malformed line is rejected rather than half-read", () => {
+  assert.throws(() => decodeRecord("NONSENSE|v1|a|b|c|d|e"), BadRecord);
+  assert.throws(() => decodeRecord("REVENUE|v2|a|b|c|d|e"), BadRecord);
+  assert.throws(() => decodeRecord("REVENUE|v1|a|b|c"), BadRecord);
+  assert.throws(() => decodeRecord("FINDING|v1|t|a|b|wrong-severity|1|1|1|h"), BadRecord);
+  assert.throws(() => decodeRecord("RECEIPT|v1|t|a|b|c|d|not-a-number"), BadRecord);
+  assert.throws(() => decodeRecord("RECEIPT|v1|t|a|b|c|d|0"), BadRecord);
+});
+
+test("the digest is canonical, so the same blueprint always commits to the same hash", () => {
+  const a = { id: "0.0.1", annualHbar: 1, findings: [{ id: "x", severity: "costed" }] };
+  const b = { findings: [{ severity: "costed", id: "x" }], annualHbar: 1, id: "0.0.1" };
+  assert.equal(canonicalJson(a), canonicalJson(b), "key order must not change the canonical form");
+  assert.equal(blueprintDigest(a), blueprintDigest(b));
+  assert.equal(blueprintDigest(a).length, 96, "SHA-384 is 48 bytes, 96 hex characters");
+  assert.notEqual(blueprintDigest(a), blueprintDigest({ ...a, annualHbar: 2 }));
+});
+
+test("the income statement is a reduction over the topic and nothing else", () => {
+  const books = reduceBooks(
+    [stamp(finding, 1), stamp(receipt, 2), stamp(revenue, 3), stamp(cost, 4)], SELF);
+
+  assert.deepEqual(books.revenueByAsset, { "0.0.0": 19158n });
+  assert.deepEqual(books.costByAsset, { "0.0.0": 572667n });
+  assert.deepEqual(net(books), { "0.0.0": -553509n }, "it is currently a loss, and says so");
+  assert.equal(books.findings, 1);
+  assert.equal(books.receipts, 1);
+  assert.equal(books.realisedTinybar, 85305789088n);
+  assert.equal(books.firstSeq, 1);
+  assert.equal(books.lastSeq, 4);
+});
+
+test("revenue from an account Fallow controls is not counted as a customer", () => {
+  // The rival measured in the specification counted a transfer from 0.0.2, a
+  // network account, as revenue. Paying yourself is real money moving and it
+  // is not a counterparty, so the two totals are kept apart.
+  const own: Record_ = { ...revenue, payer: "0.0.9000001", what: "self test" } as Record_;
+  const books = reduceBooks([stamp(own, 1), stamp(revenue, 2)], SELF);
+
+  assert.deepEqual(books.revenueByAsset, { "0.0.0": 38316n }, "both are revenue");
+  assert.deepEqual(books.externalRevenueByAsset, { "0.0.0": 19158n }, "only one is external");
+  assert.deepEqual(books.externalPayers, ["0.0.7777777"]);
+  assert.deepEqual(books.ownPayers, ["0.0.9000001"]);
+});
+
+test("an unparseable amount is an error, never a silent zero", () => {
+  // A silent zero understates a cost and overstates the net, which is the one
+  // direction an income statement must not err in.
+  const bad = { ...cost, amountTinybar: "oops" } as Record_;
+  assert.throws(() => reduceBooks([stamp(bad, 1)], SELF), /not an integer/);
+  const negative = { ...cost, amountTinybar: "-5" } as Record_;
+  assert.throws(() => reduceBooks([stamp(negative, 1)], SELF), /negative/);
+});
+
+test("a receipt must settle a finding the network timestamped earlier", () => {
+  // Without this the record is a backdated story: Fallow could watch an
+  // outcome and then append the prediction.
+  assert.deepEqual(orderingProblems([stamp(finding, 1), stamp(receipt, 2)]), []);
+
+  const after = orderingProblems([stamp(receipt, 1), stamp(finding, 2)]);
+  assert.equal(after.length, 1);
+  assert.match(after[0]!.why, /not a FINDING on this topic/);
+
+  const selfRef = orderingProblems([stamp({ ...receipt, findingSeq: 2 } as Record_, 2), stamp(finding, 2)]);
+  assert.ok(selfRef.some((p) => /not earlier than itself/.test(p.why)));
+
+  const wrongTarget = orderingProblems([
+    stamp(finding, 1),
+    stamp({ ...receipt, target: "0.0.999" } as Record_, 2),
+  ]);
+  assert.equal(wrongTarget.length, 1);
+  assert.match(wrongTarget[0]!.why, /but claims 0\.0\.999/);
+});
+
+test("a stranger's message on the topic is counted, not crashed on and not absorbed", () => {
+  // The topic has no submit key, so anyone can write to it. Dropping what we
+  // cannot read would let someone else's message quietly alter our books.
+  const msgs = [
+    { sequence_number: 1, consensus_timestamp: "1.0", message: Buffer.from(encodeRecord(revenue)).toString("base64") },
+    { sequence_number: 2, consensus_timestamp: "2.0", message: Buffer.from("hello from someone else").toString("base64") },
+    { sequence_number: 3, consensus_timestamp: "3.0", message: Buffer.from(encodeRecord(cost)).toString("base64") },
+  ];
+  const impl = (async (input: string | URL | Request) => {
+    const url = String(input);
+    assert.match(url, /order=asc/, "a replay must read in the order the network assigned");
+    return new Response(JSON.stringify({ messages: msgs, links: { next: null } }),
+      { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+
+  const mc = new MirrorClient({ base: "https://x/api/v1", fetchImpl: impl, retries: 0 });
+  return replayTopic(mc, "0.0.123").then((r) => {
+    assert.equal(r.records.length, 2);
+    assert.equal(r.unreadable.length, 1);
+    assert.equal(r.unreadable[0]!.sequenceNumber, 2);
+    assert.equal(r.truncated, false);
+
+    const books = reduceBooks(r.records, SELF, r.unreadable.length);
+    assert.equal(books.unreadable, 1, "the books must disclose what they could not read");
+    assert.deepEqual(net(books), { "0.0.0": -553509n });
+  });
+});
+
+test("a record this codec writes is always a record it can read back", () => {
+  // encodeRecord accepted findingSeq 0 and decodeRecord then rejected the line
+  // it had just produced. A codec that can write what it cannot read will put
+  // an unreadable record on an append-only topic, where it stays forever.
+  assert.throws(() => encodeRecord({ ...receipt, findingSeq: 0 } as Record_), BadRecord);
+  assert.throws(() => encodeRecord({ ...receipt, findingSeq: -1 } as Record_), BadRecord);
+  assert.throws(() => encodeRecord({ ...receipt, findingSeq: 1.5 } as Record_), BadRecord);
+  assert.equal(decodeRecord(encodeRecord({ ...receipt, findingSeq: 1 } as Record_)).type, "RECEIPT");
+});
+
+test("the canonical form omits undefined exactly as JSON.stringify does", () => {
+  // tx_hash is published on the topic as a commitment to the blueprint, and a
+  // third party checks it by hashing the document the API served, which is
+  // JSON.stringify output. An earlier version emitted "b":null where
+  // JSON.stringify emits nothing, so one undefined value anywhere in a
+  // blueprint would have produced a commitment that did not match the
+  // document it committed to.
+  const o = { a: 1, b: undefined, c: "x" };
+  assert.equal(canonicalJson(o), JSON.stringify(o));
+  assert.equal(canonicalJson(o), '{"a":1,"c":"x"}');
+
+  const nested = { z: { q: undefined, p: 2 }, y: [1, undefined, 3] };
+  assert.equal(canonicalJson(nested), '{"y":[1,null,3],"z":{"p":2}}');
+  // Inside an array both forms give null, so the orders agree there too.
+  assert.equal(JSON.parse(canonicalJson(nested)).y[1], null);
+
+  // And sorting still makes the digest independent of key order.
+  assert.equal(blueprintDigest({ a: 1, b: undefined }), blueprintDigest({ b: undefined, a: 1 }));
+  assert.equal(blueprintDigest({ a: 1, b: undefined }), blueprintDigest({ a: 1 }));
+});
+
+test("a message that is not base64 at all is surfaced by the decoder, not swallowed", () => {
+  // Buffer.from(x, "base64") never throws; it discards what it cannot read.
+  // The replay used to carry a try/catch for that case, which was dead code.
+  const msgs = [
+    { sequence_number: 1, consensus_timestamp: "1.0", message: "!!!!not base64 at all!!!!" },
+    { sequence_number: 2, consensus_timestamp: "2.0", message: Buffer.from([0xff, 0xfe, 0x00]).toString("base64") },
+    { sequence_number: 3, consensus_timestamp: "3.0", message: Buffer.from(encodeRecord(revenue)).toString("base64") },
+  ];
+  const impl = (async () =>
+    new Response(JSON.stringify({ messages: msgs, links: { next: null } }),
+      { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+
+  const mc = new MirrorClient({ base: "https://x/api/v1", fetchImpl: impl, retries: 0 });
+  return replayTopic(mc, "0.0.123").then((r) => {
+    assert.equal(r.records.length, 1, "only the real record is read");
+    assert.equal(r.unreadable.length, 2, "both junk messages are reported");
+    assert.deepEqual(r.unreadable.map((u) => u.sequenceNumber), [1, 2]);
+  });
+});
