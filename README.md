@@ -114,7 +114,7 @@ The architecture is complete and verified; the scanner and the page are built ag
   and no signer; `fallow-tx` is the only package that touches the Hedera SDK and it holds no
   key; `fallow-agent` is the record format for the HCS topic, the replay that rebuilds state
   from it, and the income statement reduced from it; `fallow-x402` prices a call in HBAR,
-  which x402 will not do from a dollar price. **91 tests, all offline**, all over snapshots
+  which x402 will not do from a dollar price. **98 tests, all offline**, all over snapshots
   recorded from mainnet and against the installed payment package.
 
   All five input kinds scan: an account, a fungible token, an NFT collection, a contract and
@@ -134,9 +134,11 @@ or not — computed from messages the network timestamped, never asserted by the
 now it reads **0 of 5**. Each row flips when the chain says so and not before; a table that
 cannot display `false` is a brochure.
 
-What is already settled is the arithmetic. One paid call earns **19,158,557 tinybar** ($0.01)
-and recording it costs one HCS message, measured at **572,667 tinybar** — a **33× margin**, so
-paid work cannot run the treasury down. Unpaid work can, so the free scan is what stops first:
+What is already settled is the arithmetic. One paid call earns **19,158,557 tinybar** ($0.01).
+One HCS message costs a measured **572,667 tinybar** — but a message carries a Merkle root over
+**100** findings, so a finding costs **5,726 tinybar** and every one stays individually provable
+against a root the network timestamped. That is a **3,345× margin**: the same commitment,
+amortised. So paid work cannot run the treasury down. Unpaid work can, so the free scan is what stops first:
 below 200 records of headroom Fallow publishes only work somebody paid for, and below **one
 whole HBAR** it spends nothing at all, because staking rewards accrue on whole HBAR and under
 that line its own income would silently be zero.
@@ -161,7 +163,7 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
 | The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
-| The tests run with no network and no key | `pnpm install && pnpm test` → 91 pass |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 98 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 | Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
 

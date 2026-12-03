@@ -1508,8 +1508,9 @@ measured numbers rather than a promise.
 | | Tinybar | Source |
 | --- | --- | --- |
 | One paid call earns | **19,158,557** | $0.01 at $0.052196/HBAR, converted by `@fallow/x402` |
-| Recording it costs | **572,667** | `CONSENSUSSUBMITMESSAGE` median, `nonce == 0` |
-| Margin | **33×** | both sides measured, neither assumed |
+| One HCS message costs | **572,667** | `CONSENSUSSUBMITMESSAGE` median, `nonce == 0` |
+| …but it carries 100 findings | **5,726** each | one Merkle root per batch ([§6.6](#66-what-the-field-taught-us-and-what-we-did-differently)) |
+| Margin | **3,345×** | both sides measured, neither assumed |
 
 Paid work therefore cannot run the treasury down. **Unpaid work can** — the free scan is the
 only thing that spends with nothing coming back — so the free scan is what stops first. Three
@@ -1553,6 +1554,54 @@ Read live on 2026-12-04. Three things follow:
 `extensions: ["bazaar"]` advertises a discovery directory, but no public listing endpoint
 answers at `/bazaar`, `/services` or `/resources`, so whether a resource server can be listed
 for other agents to find is an **open question** ([§14](#14-open-items-and-known-limits)).
+
+### 6.6 What the field taught us, and what we did differently
+
+Two entrants were read in full on 4 December — not their READMEs, their source. Both are
+good, and taking an idea from a rival and saying so is cheaper than inventing a worse one.
+
+**From `Panmoni/preflight` — batch the receipts.** Its `merkle.ts` builds a SHA-256 tree over
+check hashes so that many paid checks share one HCS message, with a per-check inclusion proof.
+That is the single best idea in the field for this track, because the track is about margin and
+this divides the marginal cost of recorded work. Fallow's version is in
+[`merkle.ts`](packages/fallow-agent/src/merkle.ts), with three deliberate differences:
+
+- **SHA-384, not SHA-256**, so one hash function spans the project and a batch leaf is the same
+  `blueprintDigest` already published on a `FINDING`.
+- **A `BATCH` record with a named algorithm** (`sha384-merkle-v1`), so a reader never has to
+  guess which tree produced a root, and the decoder refuses any other value.
+- **The books count what a batch commits to, not how many messages were sent.** A `BATCH` of
+  250 adds 250 to `findings`. Counting messages would understate the work; counting the batch
+  as one finding would be a lie in the other direction.
+
+Both of its safety properties are kept and tested as adversarial cases: leaves and inner nodes
+are **domain-separated** so a leaf cannot be passed off as a node, and an odd tail is
+**promoted rather than self-paired**, because self-pairing lets `[a,b,c]` and `[a,b,c,c]` share
+a root — a batch of three claiming a fourth finding it never made.
+
+**From `dev-ayomide/hederamind-ascension` — measure your own unit cost.** Its policy engine
+computes cost per call from its own ledger over a rolling window and prices at a target margin,
+rate-limited so one noisy reading cannot move the price far. Fallow had a hardcoded unit cost,
+which is exactly the kind of constant this document spends §16 complaining about, so
+`measuredUnitCost()` now reads it from the agent's own `COST` records and falls back to the
+mainnet median only below five samples — saying which of the two it used.
+
+**Where we went simpler, on purpose.** Its ledger, and Preflight's, both carry application-level
+payment-replay machinery: a `(type, txId)` dedup table in one, a five-state
+`claimed → worked → settled` machine over `node:sqlite` in the other. Both exist because they
+settle **after** the handler runs, under x402's `authorization` flow, so work can be done for a
+payment that never settles. `ExactHederaScheme` also offers **`upfront`**, which settles before
+the handler and, in the scheme's own words, *"re-runs verification (re-simulating) before it
+submits, so it skips no check"*. Choosing `upfront` makes a failed settlement mean no work was
+done, and needs no database at all — which matters for a serverless deployment where SQLite
+would not survive the request. **Correction 32's lesson applies to designs as well as
+constants: a mechanism is cheaper to delete than to maintain.**
+
+**What we deliberately did not take.** Preflight's ENS and ERC-8004 identity layers belong to
+other prizes. Its LLM-written reasons would put a model in the scan path, and Fallow's findings
+are reproducible from a recorded fixture precisely because nothing in that path is
+non-deterministic. Hederamind's demand-responsive pricing (±10% on call volume) is sound but
+noise against a 3,345x margin.
 
 ## 7. User flows
 
