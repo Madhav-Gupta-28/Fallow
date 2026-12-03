@@ -1,5 +1,6 @@
 import { rateIsStale, rewardCap } from "./arithmetic.ts";
 import { scanAccount } from "./account.ts";
+import { applyContractSignability, scanContract, scanNft, scanToken, scanTopic } from "./entity.ts";
 import { DEFAULT_POLICY, isCosted, type Finding, type Policy, type Snapshot } from "./types.ts";
 
 export type Blueprint = {
@@ -68,11 +69,18 @@ export function scan(snap: Snapshot, policy: Policy = DEFAULT_POLICY): Finding[]
       return scanAccount(snap, policy);
     case "contract":
       // A contract holding HBAR has exactly the same staking defect as an
-      // account, and ContractUpdate is the transaction that fixes it. The
-      // contract-specific findings land on day 5; the staking ones work now.
-      return scanAccount(snap, policy);
-    default:
-      return [];
+      // account, so it gets the account catalogue too — with `kind: "contract"`
+      // on every finding, because ContractUpdate and not AccountUpdate is the
+      // transaction that fixes it.
+      // The staking findings are the account catalogue's, but whether they can
+      // be acted on at all depends on the contract having an admin key.
+      return [...applyContractSignability(scanAccount(snap, policy), snap), ...scanContract(snap)];
+    case "token":
+      return scanToken(snap);
+    case "nft":
+      return scanNft(snap);
+    case "topic":
+      return scanTopic(snap);
   }
 }
 

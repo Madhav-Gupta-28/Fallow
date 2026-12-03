@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Kind, NetworkSnapshot, Snapshot } from "./types.ts";
+import type { ContractRecord, Kind, NetworkSnapshot, Snapshot, TokenKeys, TopicRecord } from "./types.ts";
 
 /**
  * Build a Snapshot from a recorded @fallow/mirror fixture.
@@ -60,9 +60,19 @@ export function snapshotFromFixture(
   const r = fx.responses;
   const kind = fx.expected_kind as Kind;
 
+  // The recorded fixtures already contain /tokens/{id}, /contracts/{id} and
+  // /topics/{id} for the ids that have them, so the token, NFT, contract and
+  // topic finding sets are testable offline from the same captures.
+  const token = (r[`/tokens/${id}`] ?? undefined) as TokenKeys | undefined;
+  const contract = (r[`/contracts/${id}`] ?? undefined) as ContractRecord | undefined;
+  const topic = (r[`/topics/${id}`] ?? undefined) as TopicRecord | undefined;
+
   return {
     id,
     kind,
+    ...(token ? { token } : {}),
+    ...(contract ? { contract } : {}),
+    ...(topic ? { topic } : {}),
     // Use the capture time, not the current clock, so a fixture's findings
     // never change with the date the test is run.
     readAt: opts.readAt ?? String(Date.parse(fx.captured_at) / 1000),

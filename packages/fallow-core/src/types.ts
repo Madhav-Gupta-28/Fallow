@@ -85,6 +85,14 @@ export const isFlagged = (f: Finding): f is FlaggedFinding => f.severity === "fl
 
 export type NodeRecord = {
   readonly node_id: number;
+  /**
+   * The account a transaction is submitted TO for this node.
+   *
+   * Not the same as `node_id` and not derivable from it: node 0 is account
+   * 0.0.3, node 1 is 0.0.4, and node 2 — which no longer exists — was 0.0.5,
+   * which is why a hardcoded list of node accounts rots. Read, never assumed.
+   */
+  readonly node_account_id?: string;
   readonly reward_rate_start: number;
   readonly max_stake: number | string;
   readonly stake_rewarded: number | string;
@@ -103,6 +111,44 @@ export type AccountRecord = {
 
 export type RewardRecord = { readonly timestamp: string; readonly amount: number | string };
 
+/** A percentage fee: numerator/denominator of each transfer. */
+export type FractionalFee = {
+  readonly amount?: { readonly numerator?: number; readonly denominator?: number };
+  readonly collector_account_id?: string | null;
+  readonly minimum?: number;
+  readonly maximum?: number;
+};
+
+/** A flat fee, charged in `denominating_token_id`, or in HBAR when that is null. */
+export type FixedFee = {
+  readonly amount?: number;
+  readonly denominating_token_id?: string | null;
+  readonly collector_account_id?: string | null;
+};
+
+/** An NFT royalty. `fallback_fee` is what a zero-value transfer pays. */
+export type RoyaltyFee = {
+  readonly amount?: { readonly numerator?: number; readonly denominator?: number };
+  readonly collector_account_id?: string | null;
+  readonly fallback_fee?: { readonly amount?: number } | null;
+};
+
+export type ContractRecord = {
+  readonly contract_id?: string;
+  readonly admin_key?: unknown;
+  readonly evm_address?: string | null;
+  readonly deleted?: boolean;
+};
+
+export type TopicRecord = {
+  readonly topic_id?: string;
+  readonly admin_key?: unknown;
+  readonly submit_key?: unknown;
+  readonly custom_fees?: {
+    readonly fixed_fees?: readonly FixedFee[];
+  } | null;
+};
+
 export type TokenKeys = {
   readonly token_id?: string;
   readonly symbol?: string | null;
@@ -115,10 +161,11 @@ export type TokenKeys = {
   readonly admin_key?: unknown;
   readonly supply_key?: unknown;
   readonly supply_type?: string;
+  readonly total_supply?: string | number;
   readonly custom_fees?: {
-    readonly fractional_fees?: readonly unknown[];
-    readonly fixed_fees?: readonly unknown[];
-    readonly royalty_fees?: readonly unknown[];
+    readonly fractional_fees?: readonly FractionalFee[];
+    readonly fixed_fees?: readonly FixedFee[];
+    readonly royalty_fees?: readonly RoyaltyFee[];
   };
 };
 
@@ -139,6 +186,10 @@ export type Snapshot = {
   readonly cryptoAllowances?: readonly { readonly spender: string; readonly amount: number | string }[];
   readonly tokenAllowances?: readonly { readonly spender: string; readonly token_id: string; readonly amount: number | string }[];
   readonly nftAllowances?: readonly { readonly spender: string; readonly token_id: string; readonly approved_for_all?: boolean }[];
+  /** The scanned entity itself, when the id is a token, an NFT collection, a contract or a topic. */
+  readonly token?: TokenKeys;
+  readonly contract?: ContractRecord;
+  readonly topic?: TopicRecord;
 };
 
 export type NetworkSnapshot = {
