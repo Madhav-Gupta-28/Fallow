@@ -126,7 +126,21 @@ The architecture is complete and verified; the scanner and the page are built ag
 
 ## Is it profitable?
 
-Not yet, and the page that says so is built before the account exists, on purpose.
+Not yet on mainnet — but the whole loop is proved on **testnet**, and the page that reports it
+was built before the account existed, on purpose.
+
+| On testnet | |
+| --- | --- |
+| Topic | [`0.0.11718862`](https://hashscan.io/testnet/topic/0.0.11718862) |
+| Agent | [`0.0.10367270`](https://hashscan.io/testnet/account/0.0.10367270), staked to node 1 |
+| Findings | 3, committed under one Merkle root at sequence 1 |
+| Paid scan | settled from `0.0.11719233`, revenue booked at sequence 3 |
+| Qualifications | **3 of 5 proven**, computed from the topic |
+
+The two still unmet are the honest ones: no third party has paid yet, and cumulative revenue
+does not yet cover cumulative cost. `external-revenue` reads *"no payer yet that is not one of
+our own accounts"* because the buyer used to prove the plumbing was created with the agent's
+own key — it proves the mechanism, not that anyone chose to pay.
 
 [`/books`](https://fallow-hedera.vercel.app/books) reduces Fallow's own revenue and costs from
 its Hedera Consensus Service topic and reports each of the five track requirements as proven
@@ -169,7 +183,7 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 
 Two more things worth a minute:
 
-- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 40 things this project got wrong**,
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 44 things this project got wrong**,
   how each was caught and what it cost. Five were found by the verification harness
   disagreeing with the document, three by running a dependency instead of reading its README,
   and two by decoding the bytes of a transaction instead of trusting the method that built

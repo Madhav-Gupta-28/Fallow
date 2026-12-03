@@ -2355,6 +2355,45 @@ expensive section of this document and the reason the rest of it can be trusted.
     unchanged while it clears that floor, and moves only upwards, rate-limited, if measured
     cost ever rises above it. **A number that should respond to a constraint must not be
     driven by it when it is not the binding one.**
+41. **A truncation guard that made testnet unscannable.** `rewardCap` refused any node list of
+    25 or fewer nodes on one page, on the reasoning that the list paginates at 25 so a short
+    single page must be truncated. Mainnet has 31 nodes over two pages, so this looked right
+    for a month. **Testnet has 7 nodes on one page, and that is the complete list** — so
+    Fallow threw `TruncatedNodeList` on every testnet scan and could not be tested anywhere
+    except the network it was already pointed at. Worse, the fact was already being computed
+    and discarded: `paginate` returns `truncated` from whether a `links.next` went unfollowed,
+    and `networkFromChain` was dropping it on the floor before the guard re-derived a guess.
+    `NetworkSnapshot` now carries `nodesTruncated` and the guard reads it. **A proxy for a
+    fact, standing next to the fact.**
+42. **`AccountBalanceQuery` no longer exists.** The signer read its own balance with it, and in
+    `@hiero-ledger/sdk` 2.90.1 the class throws on construction: *"no longer supported. Use
+    MirrorNodeAccountBalanceQuery or the mirror node REST API"*. It failed on the signer's
+    first real use. The fix is better than the original: the signer now does not read at all.
+    Reading is the mirror node's job everywhere else in this project, and a component that
+    only writes is easier to reason about than one that does both — three write operations, no
+    reads, no generic sign-arbitrary-bytes method, and no target parameter on `stakeSelf`.
+43. **The x402 client refuses to pay in HBAR by default, and that nearly cost the one payment
+    that matters.** §3.11 trap 4 established that the *server* cannot price in HBAR from a
+    Money string. The client side is the mirror image: `x402Client`'s default `spendControls`
+    permit only "default assets", the default asset on Hedera is **USDC**, and so a buyer
+    running stock configuration cannot pay an HBAR quote at all. It fails with *"All payment
+    requirements were rejected by spendControls"* — a message that reads like Fallow's bug,
+    arriving on the single most important request this project will ever serve, from the one
+    counterparty whose payment is a track qualification. The route now offers **both** HBAR
+    and USDC, so a default buyer pays without changing anything. USDC is safe on the axis
+    Fallow cares about — no custom fees, and `fee_schedule_key` null so it cannot gain them —
+    though its `freeze_key` is set, which Fallow's own catalogue flags as `can-freeze`.
+    **Pricing is not only a server-side decision; half of it lives in the buyer's defaults.**
+44. **A self-payment is structurally impossible, which is worth knowing before demo day.** The
+    first attempt to prove the paid route had the agent pay itself, and settlement failed with
+    `invalid_exact_hedera_payload_amount_mismatch`. Decoding the signed transaction showed
+    why: the exact scheme builds **one** transfer list, so a debit of 19,158,557 from the payer
+    and a credit of the same to the payee collapsed into a single entry reading
+    `0.0.10367270 -> 0 tinybar`. The facilitator was asked to confirm a credit the transaction
+    does not make, and correctly refused. Not a configuration problem and not fixable — a
+    second account is required, which is also the honest position, since a self-payment was
+    never going to be a counterparty. Creating that account is a **test fixture** and lives in
+    `scripts/`, not on the signer, whose narrowness is a property worth keeping.
 
 ---
 
