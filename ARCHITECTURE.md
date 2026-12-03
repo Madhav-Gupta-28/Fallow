@@ -825,7 +825,14 @@ bytes, with the long-form blueprint kept off-topic and referenced by hash.
    therefore **ECDSA**, so that the EVM-side extra-credit identity options remain open.
 9. **HTS tokens require association before an account can receive them.** Fallow accepts
    payment in HBAR, which needs no association, specifically to avoid this.
-10. **Hedera meters gas differently from Ethereum; never trust a local estimate.** Not
+10. **The SDK's `declineStakingRewards` getter reports `null` for an encoded `false`.**
+    Decode an `AccountUpdateTransaction` that sets `decline_reward = false` and the getter
+    answers `null`, indistinguishable from a transaction that never set the field.
+    Believing it means concluding the "stop declining rewards" remedy is a no-op and that
+    the holder pays a fee for nothing. **The wire bytes are correct**: nothing-set is 47
+    bytes, `false` is 50, `true` is 52. Verify this field by byte comparison, never by the
+    getter.
+11. **Hedera meters gas differently from Ethereum; never trust a local estimate.** Not
     load-bearing for Fallow, which deploys no contracts, and recorded so that a future
     reader does not reintroduce one casually.
 
@@ -958,7 +965,7 @@ not a market. The customer who exists today is the large HBAR holder**
                      │   detect(id) → Kind                         │
                      │   scan(Kind, Snapshot) → Finding[]          │
                      │   price(Finding[], rate) → Blueprint        │
-                     │   remedy(Finding) → UnsignedTx | null       │
+                     │   remedy(Finding) → RemedySpec | null      │
                      └────────┬───────────────────────┬────────────┘
                               │                       │
          ┌────────────────────▼──────┐   ┌────────────▼─────────────────┐
@@ -990,6 +997,7 @@ Five packages, in a pnpm workspace:
 | --- | --- | --- |
 | `fallow-core` | detection, the finding catalogue, pricing, remedy building | **No.** Pure functions over a `Snapshot` |
 | `fallow-mirror` | the only code that makes HTTP calls to the mirror node | Yes, read-only |
+| `fallow-tx` | encodes a `RemedySpec` into unsigned bytes. **The only package that depends on the Hedera SDK**, and it holds no key | No |
 | `fallow-agent` | the account, the topic, the receipt watcher, the books | Yes, writes |
 | `fallow-api` | the x402 resource server | Yes |
 | `fallow-web` | the page a stranger uses with no wallet | No, calls `fallow-api` |
@@ -1007,8 +1015,11 @@ timestamp it was read at — and returns findings. Three consequences:
 - **The code that reads cannot write.** `fallow-mirror` exposes only `GET`. The signing
   key lives in `fallow-agent` and nothing in the scan path can reach it.
 - **`remedy()` returns bytes, never a sent transaction.** The function's return type is
-  `UnsignedTx`, a frozen byte array plus a human-readable description. It has no access
-  to a signer by construction — there is no signer in the package.
+  a `RemedySpec` — the account, the operation, the one new value — and `fallow-tx`
+  encodes it to frozen, unsigned bytes. Neither has access to a signer by construction:
+  `fallow-core` depends on no SDK at all, and `fallow-tx` depends on the SDK but holds no
+  key. Measured: a staking fix is **210 unsigned bytes** and signing the same transaction
+  takes it to **525**, which is how a test proves what leaves here is unsigned.
 
 ### 4.3 Data flow of one scan
 
@@ -1136,20 +1147,34 @@ interface Evidence {
 
 interface CostedFinding extends FindingBase {
   severity: "costed";
-  hbarPerYear: number;     // computed in tinybar-exact integer arithmetic, then scaled
-  usdPerYear: number;      // hbarPerYear * rate, rate from /network/exchangerate
+  hbarPerYear: number;     // integer arithmetic throughout, six decimal places kept
+  usdPerYear: number;      // floor(hbarPerYear * rateUsed * 100) / 100, exactly
   rateUsed: number;        // the rate, recorded so the figure can be recomputed
-  remedy: UnsignedTx;      // never null on a costed finding
+  oneOff: boolean;         // true when the loss happens once rather than yearly
+  remedy: RemedySpec;      // never null on a costed finding
 }
 
 interface FlaggedFinding extends FindingBase {
   severity: "flagged";
   whyNotCosted: string;    // mandatory. the exact reason the arithmetic is unsafe
-  remedy: UnsignedTx | null;
+  remedy: RemedySpec | null;
 }
 
 type Finding = CostedFinding | FlaggedFinding | InfoFinding;
 ```
+
+**`remedy` is a declarative `RemedySpec`, not encoded bytes.** Building this changed it:
+bytes need the Hedera SDK, and `fallow-core` must depend on neither SDK lineage
+([§3.15](#315-the-two-sdk-lineages-and-a-peer-conflict-that-will-break-the-install)), so a
+spec names the account, the operation and the one new value, and `fallow-tx` turns it into
+bytes. The result is better than the original design: the finding logic cannot reach a
+signer, because there is no signer anywhere in its dependency tree.
+
+**`hbarPerYear` keeps six decimal places, and `usdPerYear` is derived from it exactly.**
+Flooring the HBAR figure to a whole number made the dollar figure irreproducible: a
+13.742307 HBAR finding printed `13` and `$0.66`, while a reader multiplying 13 by the rate
+gets `$0.62` — 6% off, on precisely the number the card invites them to check
+([§16](#16-corrections) item 19).
 
 Two rules a compiler can enforce and a test does check:
 
@@ -1482,10 +1507,15 @@ function bestNode(nodes: Node[], myBalanceHbar: number): number {
 
 ### 8.4 Why the headline is a sum of costed findings only
 
-The blueprint's headline figure is `sum(f.usdPerYear)` over costed findings. Flagged
+The blueprint's headline figure is `sum(f.hbarPerYear)` over costed findings. Flagged
 findings contribute **zero** to it, even though some of them are certainly losing money.
 The headline therefore understates, which is the only safe direction for a number a judge
 will try to break.
+
+**Recurring and one-off losses are summed separately.** A pot of pending rewards about to
+lapse is money lost once, and folding it into a per-year figure would overstate that
+figure. The blueprint carries `annualHbar` and `oneOffHbar`, and the USD form of each is
+`null` rather than zero when the exchange rate is too old to present.
 
 ---
 
@@ -1562,10 +1592,13 @@ Each is enforced by a named test in [§12](#12-test-plan).
 1. `fallow-core` makes no network call and reads no clock. *(enforced by a lint rule and
    a test that runs it with `fetch` deleted)*
 2. No function in `fallow-core` has access to a private key or a signer.
-3. `remedy()` returns unsigned bytes or null, and the returned transaction, decoded,
-   modifies **exactly one** account field.
+3. A `RemedySpec` encodes to unsigned bytes which, decoded, set **exactly one** of the
+   eleven account fields an `AccountUpdateTransaction` can set. The transaction memo lives
+   on the envelope rather than the account body and so does not count — and it is what
+   lets a wallet show the holder a single changed value.
 4. Every `CostedFinding` has a non-null `usdPerYear`, a non-null `remedy`, and a
-   `rateUsed` that reproduces `usdPerYear` from `hbarPerYear`.
+   `rateUsed` such that `floor(hbarPerYear * rateUsed * 100) / 100 === usdPerYear`
+   **exactly**, not approximately.
 5. Every `FlaggedFinding` has a non-empty `whyNotCosted`.
 6. The headline figure equals the sum of costed findings and nothing else.
 7. `CAP` is derived from the live node list at scan time and appears nowhere as a literal.
@@ -1578,6 +1611,9 @@ Each is enforced by a named test in [§12](#12-test-plan).
     consensus timestamp.
 12. Every rounding in the pricing path rounds the headline figure **down**.
 13. No USD figure is served when the exchange rate is older than 2 hours.
+14. A `Blueprint` survives `JSON.stringify`: no internal `bigint` reaches a finding.
+15. Every user-facing number is grouped with an explicit locale, because
+    `toLocaleString()` without one renders 448810000 as `44,88,10,000` on this machine.
 
 ---
 
@@ -1681,10 +1717,10 @@ judge cannot reach it.
 
 | Day | Build | Done when |
 | --- | --- | --- |
-| **0 (today)** | Repo, pnpm workspace, `fallow-mirror` + `detect()`, the 10 fixtures captured from mainnet | `pnpm test` passes offline with the detector's 10 cases |
+| **0** | Repo, pnpm workspace, `fallow-mirror` + `detect()`, the fixtures captured from mainnet | **done** — `pnpm test` passes offline, no build step |
 | **0** | **Message the counterparty who is soliciting x402 services.** Before any code is polished | a reply |
-| **1** | `fallow-core`: the account finding set, `Finding` types, pricing, the control-group test | `0.0.8428337` produces the costed finding from a fixture |
-| **1** | `remedy()` + the invariant that it touches one field | decoded remedy asserted |
+| **1** | `fallow-core`: the account finding set, `Finding` types, pricing, the control-group test | **done** — `0.0.8428337` yields `dead-node-zero`, costed at 311,366 HBAR/yr, from a fixture |
+| **1** | `fallow-tx`: `RemedySpec` to unsigned bytes, plus the one-field invariant | **done** — decoded remedy asserted; 47 tests across three packages |
 | **2** | `fallow-web`: one input, the example id, the cards with their evidence. **No wallet** | a stranger can reach the finding with no connection |
 | **2** | Deploy. Live URL. | the URL answers |
 | **3** | The agent account (ECDSA, staked), the topic, `FINDING` publishing, topic replay | a judge can read the record with curl |
@@ -1871,7 +1907,25 @@ expensive section of this document and the reason the rest of it can be trusted.
     right number is $2,392,768. Caught by recomputing every USD figure from its HBAR figure
     before this document was finished. The rule it produced: **assert the chain figure, present
     the USD figure, and carry the rate** ([§8.1](#81-integer-first-float-last)).
-18. **The name.** *Toll* was chosen on a frame that fit the smaller half of the product —
+18. **An internal value leaking onto every finding.** The costed-finding helper spread its
+    own argument object, so an internal `tinybarPerYear` bigint landed on every finding it
+    produced. TypeScript did not catch it, because a spread can add properties a declared
+    type never mentions, and the result was that **a blueprint could not be serialised to
+    JSON** — the API would have failed on its first real response. Caught by a test that
+    does nothing but `JSON.stringify` the output.
+19. **A dollar figure that could not be recomputed from the HBAR figure printed beside it.**
+    `hbarPerYear` floored to whole HBAR while `usdPerYear` kept tinybar precision, so a
+    13.742307 HBAR finding printed `13` and `$0.66` where `13 x rate` is `$0.62`. Pennies on
+    a large finding and **6% on a small one**, on exactly the number a card invites a reader
+    to check.
+20. **A product string that changed shape with the machine's locale.** `toLocaleString()`
+    with no locale rendered a node's headroom as `44,88,10,000`, because this machine is set
+    to India. Every judge must read the same string.
+21. **A fixture loader that selected files by name.** It skipped anything beginning with
+    `network`, so adding `control-group.json` broke the detector tests immediately. It now
+    selects by content: a lister keyed to a naming convention breaks whenever a new kind of
+    fixture appears.
+22. **The name.** *Toll* was chosen on a frame that fit the smaller half of the product —
     ~$500k of dilution against $29.4M forgone. The product is about capital producing
     nothing, not about a charge. Also rejected: *Claim*, which is semantically perfect and
     is the most phished word in crypto, on a product that hands users transactions to sign.
