@@ -223,13 +223,18 @@ export type MeasuredCost = {
  * Unit cost from the agent's own books, not from a constant in this file.
  *
  * A hardcoded unit cost is a measurement that silently rots — the whole
- * argument of this project. So once the topic holds enough paid calls, the
- * price follows the cost the agent actually incurred, and the constant is only
+ * argument of this project. Once the topic holds enough paid calls the price
+ * floor follows the cost the agent actually incurred, and the constant is only
  * the starting estimate. Below `minSamples` the measurement would be noise, so
  * the measured mainnet median is used and `fallback` says so.
+ *
+ * The sample count is `books.revenueEntries` — how many REVENUE records there
+ * are. The first version of this divided by the number of distinct *assets*,
+ * which is 1 when everything is priced in HBAR, so it never cleared its own
+ * sample threshold and the measurement was unreachable. See §16 item 39.
  */
 export function measuredUnitCost(books: Books, minSamples = 5): MeasuredCost {
-  const paidCalls = books.externalPayers.length > 0 ? countOf(books.revenueByAsset) : 0;
+  const paidCalls = books.revenueEntries;
   const cost = Object.values(books.costByAsset).reduce((a, b) => a + b, 0n);
 
   if (paidCalls < minSamples || cost === 0n) {
@@ -239,44 +244,56 @@ export function measuredUnitCost(books: Books, minSamples = 5): MeasuredCost {
 }
 
 /**
- * Revenue lines are summed per asset, so the call count is not recoverable
- * from the totals alone. `findings` is the closest honest proxy for work done
- * and is what the topic can actually support.
+ * The lowest price that still clears measured cost at a target margin.
+ *
+ * This is a **floor**, not the price. Cost-plus pricing on a cost this small
+ * produces a number far below what the market pays: at a 90% margin on one
+ * batched finding the floor is a few thousand tinybar, where the observed
+ * global x402 median is $0.01. An earlier version used this as the price
+ * itself and walked $0.01 down to $0.003 over five evaluations, discarding the
+ * pricing rationale in §6.3 to chase a cost that was never the constraint.
  */
-function countOf(revenue: Readonly<Record<string, bigint>>): number {
-  return Object.keys(revenue).length === 0 ? 0 : Number(Object.keys(revenue).length);
+export function costPlusFloor(unitTinybar: bigint, targetMargin = 0.9): bigint {
+  if (!(targetMargin > 0 && targetMargin < 1)) {
+    throw new Error(`a target margin must be between 0 and 1, got ${targetMargin}`);
+  }
+  const denom = BigInt(Math.round((1 - targetMargin) * 1000));
+  return (unitTinybar * 1000n) / denom;
 }
 
 /**
- * The price a call should carry, from measured cost at a target margin.
+ * The price to quote: the market price, unless cost has risen above it.
  *
- * Clamped and rate-limited: a price that can move without bound on one noisy
- * measurement is worse than a fixed one, because a buyer cannot plan against
- * it. The step limit is the same reason a staking remedy never sends everyone
- * to one node.
+ * The market price is deliberate and stable — a buyer cannot plan against a
+ * price that drifts — so it is returned unchanged while it clears the
+ * cost-plus floor. Only if costs ever rose past the floor does the price move,
+ * and then upwards and rate-limited, because a price that can jump without
+ * bound on one noisy reading is worse than a fixed one.
  */
-export function priceFromCost(
-  unitTinybar: bigint,
-  previousTinybar: bigint,
-  opts: {
-    readonly targetMargin?: number;
-    readonly minTinybar?: bigint;
-    readonly maxTinybar?: bigint;
-    readonly maxStep?: number;
-  } = {},
-): bigint {
-  const margin = opts.targetMargin ?? 0.9;
-  if (!(margin > 0 && margin < 1)) throw new Error(`a target margin must be between 0 and 1, got ${margin}`);
-  const min = opts.minTinybar ?? 1_000_000n;
-  const max = opts.maxTinybar ?? 200_000_000n;
+export function priceFor(opts: {
+  readonly marketTinybar: bigint;
+  readonly unitTinybar: bigint;
+  readonly previousTinybar?: bigint;
+  readonly targetMargin?: number;
+  readonly maxStep?: number;
+}): { readonly priceTinybar: bigint; readonly floorTinybar: bigint; readonly reason: string } {
+  const floor = costPlusFloor(opts.unitTinybar, opts.targetMargin ?? 0.9);
+  if (opts.marketTinybar >= floor) {
+    return {
+      priceTinybar: opts.marketTinybar,
+      floorTinybar: floor,
+      reason: `the market price clears the cost-plus floor of ${floor} tinybar, so it is unchanged`,
+    };
+  }
+  const prev = opts.previousTinybar ?? opts.marketTinybar;
   const step = opts.maxStep ?? 0.25;
-
-  // cost / (1 - margin), in integers: cost * 1000 / (1000 - margin*1000).
-  const denom = BigInt(Math.round((1 - margin) * 1000));
-  const target = denom > 0n ? (unitTinybar * 1000n) / denom : max;
-
-  const lo = previousTinybar - (previousTinybar * BigInt(Math.round(step * 100))) / 100n;
-  const hi = previousTinybar + (previousTinybar * BigInt(Math.round(step * 100))) / 100n;
-  const stepped = target < lo ? lo : target > hi ? hi : target;
-  return stepped < min ? min : stepped > max ? max : stepped;
+  const hi = prev + (prev * BigInt(Math.round(step * 100))) / 100n;
+  const priceTinybar = floor < hi ? floor : hi;
+  return {
+    priceTinybar,
+    floorTinybar: floor,
+    reason:
+      `measured cost has risen so the floor is ${floor} tinybar, above the market price ` +
+      `${opts.marketTinybar}; moving up to ${priceTinybar}, capped at ${Math.round(step * 100)}% a step`,
+  };
 }

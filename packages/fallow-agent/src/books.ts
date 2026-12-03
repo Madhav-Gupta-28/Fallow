@@ -25,6 +25,16 @@ export type Books = {
   readonly policies: number;
   /** Merkle batches. `findings` already includes everything they commit to. */
   readonly batches: number;
+  /**
+   * How many REVENUE and COST records there are, as opposed to their totals.
+   *
+   * Needed because a per-asset total cannot tell you how many calls produced
+   * it. `measuredUnitCost` was written against the asset count by mistake and
+   * so always read 1, which kept it permanently below its sample threshold
+   * and made the whole measurement unreachable.
+   */
+  readonly revenueEntries: number;
+  readonly costEntries: number;
   readonly realisedTinybar: bigint;
   /** Lines on the topic this codec could not read. Reported, never ignored. */
   readonly unreadable: number;
@@ -64,6 +74,7 @@ export function reduceBooks(
   const extPayers = new Set<string>();
   const ownPayers = new Set<string>();
   let findings = 0, receipts = 0, policies = 0, batches = 0, realised = 0n;
+  let revenueEntries = 0, costEntries = 0;
   let firstSeq: number | null = null, lastSeq: number | null = null;
 
   for (const s of records) {
@@ -74,10 +85,12 @@ export function reduceBooks(
 
     if (r.type === "REVENUE") {
       const v = amount(r.amountTinybar, at);
+      revenueEntries++;
       add(rev, r.asset, v);
       if (self.has(r.payer)) ownPayers.add(r.payer);
       else { add(ext, r.asset, v); extPayers.add(r.payer); }
     } else if (r.type === "COST") {
+      costEntries++;
       add(cost, r.asset, amount(r.amountTinybar, at));
     } else if (r.type === "FINDING") {
       findings++;
@@ -103,7 +116,8 @@ export function reduceBooks(
     externalRevenueByAsset: obj(ext),
     externalPayers: [...extPayers].sort(),
     ownPayers: [...ownPayers].sort(),
-    findings, receipts, policies, batches, realisedTinybar: realised, unreadable, firstSeq, lastSeq,
+    findings, receipts, policies, batches, revenueEntries, costEntries,
+    realisedTinybar: realised, unreadable, firstSeq, lastSeq,
   };
 }
 

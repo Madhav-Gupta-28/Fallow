@@ -13,8 +13,8 @@ export {
   leafHash, merkleProof, merkleRoot, rootFromProof, verifyInclusion, type ProofStep,
 } from "./merkle.ts";
 export {
-  costPerFinding, decideSpend, DEFAULT_SPEND_POLICY, measuredUnitCost, priceClearsCost,
-  priceFromCost, sustainability, UNIT_COSTS,
+  costPerFinding, costPlusFloor, decideSpend, DEFAULT_SPEND_POLICY, measuredUnitCost,
+  priceClearsCost, priceFor, sustainability, UNIT_COSTS,
   type MeasuredCost, type Qualification, type SpendDecision, type SpendPolicy,
   type Stance, type Sustainability,
 } from "./policy.ts";
