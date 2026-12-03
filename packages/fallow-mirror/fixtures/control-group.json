@@ -1,0 +1,329 @@
+{
+ "accounts": [
+  {
+   "account": "0.0.1235",
+   "balance_tinybar": "1860686436553468",
+   "last_reward_timestamp": "1796076014.508472104",
+   "pending_reward_tinybar": "276789896838",
+   "published_rate": 4966,
+   "staked_node_id": 15
+  },
+  {
+   "account": "0.0.1570",
+   "balance_tinybar": "103458130444502",
+   "last_reward_timestamp": "1795539173.748752394",
+   "pending_reward_tinybar": "46400663242",
+   "published_rate": 4966,
+   "staked_node_id": 38
+  },
+  {
+   "account": "0.0.5830",
+   "balance_tinybar": "787870023099647",
+   "last_reward_timestamp": "1796076015.934758104",
+   "pending_reward_tinybar": "116907625046",
+   "published_rate": 4966,
+   "staked_node_id": 36
+  },
+  {
+   "account": "0.0.6131",
+   "balance_tinybar": "214771086789724",
+   "last_reward_timestamp": "1795255654.159248515",
+   "pending_reward_tinybar": "128689755280",
+   "published_rate": 4966,
+   "staked_node_id": 10
+  },
+  {
+   "account": "0.0.7716",
+   "balance_tinybar": "100000099896877",
+   "last_reward_timestamp": "1791551079.239522104",
+   "pending_reward_tinybar": "278225060020",
+   "published_rate": 4966,
+   "staked_node_id": 25
+  },
+  {
+   "account": "0.0.7732",
+   "balance_tinybar": "100019108016551",
+   "last_reward_timestamp": "1792027638.633255825",
+   "pending_reward_tinybar": "247249238861",
+   "published_rate": 4966,
+   "staked_node_id": 25
+  },
+  {
+   "account": "0.0.8131",
+   "balance_tinybar": "369176041876674",
+   "last_reward_timestamp": "1796076014.705627889",
+   "pending_reward_tinybar": "54486883678",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.10590",
+   "balance_tinybar": "336922800644014",
+   "last_reward_timestamp": "1791150152.227157021",
+   "pending_reward_tinybar": "1021589084857",
+   "published_rate": 4966,
+   "staked_node_id": 11
+  },
+  {
+   "account": "0.0.10644",
+   "balance_tinybar": "116753367562519",
+   "last_reward_timestamp": "1789084260.711520104",
+   "pending_reward_tinybar": "500512596379",
+   "published_rate": 4966,
+   "staked_node_id": 6
+  },
+  {
+   "account": "0.0.10759",
+   "balance_tinybar": "108858026947664",
+   "last_reward_timestamp": "1795960862.046601104",
+   "pending_reward_tinybar": "22102047575",
+   "published_rate": 4966,
+   "staked_node_id": 4
+  },
+  {
+   "account": "0.0.11417",
+   "balance_tinybar": "5674815808946002",
+   "last_reward_timestamp": "1789084418.082896104",
+   "pending_reward_tinybar": "24312923210268",
+   "published_rate": 4966,
+   "staked_node_id": 0
+  },
+  {
+   "account": "0.0.11426",
+   "balance_tinybar": "289260940522673",
+   "last_reward_timestamp": "1796076014.556103104",
+   "pending_reward_tinybar": "42837489924",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.11628",
+   "balance_tinybar": "1050843655013386",
+   "last_reward_timestamp": "1789084519.578167801",
+   "pending_reward_tinybar": "4504887286668",
+   "published_rate": 4966,
+   "staked_node_id": 7
+  },
+  {
+   "account": "0.0.11685",
+   "balance_tinybar": "113342992432989",
+   "last_reward_timestamp": "1789084570.709393982",
+   "pending_reward_tinybar": "485892471067",
+   "published_rate": 4966,
+   "staked_node_id": 4
+  },
+  {
+   "account": "0.0.13345",
+   "balance_tinybar": "261776178536851",
+   "last_reward_timestamp": "1789084632.279052104",
+   "pending_reward_tinybar": "1122214404693",
+   "published_rate": 4966,
+   "staked_node_id": 26
+  },
+  {
+   "account": "0.0.16927",
+   "balance_tinybar": "243978431625462",
+   "last_reward_timestamp": "1789084737.010207067",
+   "pending_reward_tinybar": "1045917004052",
+   "published_rate": 4966,
+   "staked_node_id": 25
+  },
+  {
+   "account": "0.0.20053",
+   "balance_tinybar": "213755864571528",
+   "last_reward_timestamp": "1789084810.583382104",
+   "pending_reward_tinybar": "905260500068",
+   "published_rate": 4966,
+   "staked_node_id": 17
+  },
+  {
+   "account": "0.0.20202",
+   "balance_tinybar": "101181072359177",
+   "last_reward_timestamp": "1795973113.357061104",
+   "pending_reward_tinybar": "20094814297",
+   "published_rate": 4966,
+   "staked_node_id": 38
+  },
+  {
+   "account": "0.0.21765",
+   "balance_tinybar": "280445696974576",
+   "last_reward_timestamp": "1794860442.564609104",
+   "pending_reward_tinybar": "238155641358",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.22279",
+   "balance_tinybar": "102401451913702",
+   "last_reward_timestamp": "1795010100.464170242",
+   "pending_reward_tinybar": "76754727564",
+   "published_rate": 4966,
+   "staked_node_id": 6
+  },
+  {
+   "account": "0.0.25226",
+   "balance_tinybar": "240233166737932",
+   "last_reward_timestamp": "1790786105.713324917",
+   "pending_reward_tinybar": "766693710193",
+   "published_rate": 4966,
+   "staked_node_id": 32
+  },
+  {
+   "account": "0.0.33324",
+   "balance_tinybar": "126571786084861",
+   "last_reward_timestamp": "1794860313.088878662",
+   "pending_reward_tinybar": "107485245969",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.35214",
+   "balance_tinybar": "2517325356722025",
+   "last_reward_timestamp": "1789084923.105162104",
+   "pending_reward_tinybar": "10660927841455",
+   "published_rate": 4966,
+   "staked_node_id": 17
+  },
+  {
+   "account": "0.0.35898",
+   "balance_tinybar": "100239923677713",
+   "last_reward_timestamp": "1796132775.603840809",
+   "pending_reward_tinybar": "9944042550",
+   "published_rate": 4966,
+   "staked_node_id": 25
+  },
+  {
+   "account": "0.0.35922",
+   "balance_tinybar": "100000099896877",
+   "last_reward_timestamp": "1791551556.269173104",
+   "pending_reward_tinybar": "278259819630",
+   "published_rate": 4966,
+   "staked_node_id": 25
+  },
+  {
+   "account": "0.0.36219",
+   "balance_tinybar": "107722488934209",
+   "last_reward_timestamp": "1791976052.229383833",
+   "pending_reward_tinybar": "1034838329517",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.39032",
+   "balance_tinybar": "110061407006815",
+   "last_reward_timestamp": "1794061761.261434452",
+   "pending_reward_tinybar": "137730835960",
+   "published_rate": 4966,
+   "staked_node_id": 26
+  },
+  {
+   "account": "0.0.41766",
+   "balance_tinybar": "458860239858787",
+   "last_reward_timestamp": "1789085149.182623939",
+   "pending_reward_tinybar": "1942103736962",
+   "published_rate": 4966,
+   "staked_node_id": 0
+  },
+  {
+   "account": "0.0.47788",
+   "balance_tinybar": "304558811616185",
+   "last_reward_timestamp": "1789085202.762184720",
+   "pending_reward_tinybar": "1289813193314",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.50519",
+   "balance_tinybar": "102277842267329",
+   "last_reward_timestamp": "1789085234.240446491",
+   "pending_reward_tinybar": "433148727396",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.54468",
+   "balance_tinybar": "2018350987134993",
+   "last_reward_timestamp": "1793652749.528320104",
+   "pending_reward_tinybar": "3139835341458",
+   "published_rate": 4966,
+   "staked_node_id": 10
+  },
+  {
+   "account": "0.0.54471",
+   "balance_tinybar": "810812459317596",
+   "last_reward_timestamp": "1793652312.870909651",
+   "pending_reward_tinybar": "1261335397492",
+   "published_rate": 4966,
+   "staked_node_id": 9
+  },
+  {
+   "account": "0.0.55246",
+   "balance_tinybar": "1000000047973002",
+   "last_reward_timestamp": "1796119163.849239397",
+   "pending_reward_tinybar": "99320000000",
+   "published_rate": 4966,
+   "staked_node_id": 11
+  },
+  {
+   "account": "0.0.86041",
+   "balance_tinybar": "152980030569624",
+   "last_reward_timestamp": "1789085637.366483104",
+   "pending_reward_tinybar": "647612055102",
+   "published_rate": 4966,
+   "staked_node_id": 18
+  },
+  {
+   "account": "0.0.111118",
+   "balance_tinybar": "454673946011753",
+   "last_reward_timestamp": "1796076014.838038181",
+   "pending_reward_tinybar": "66930686843",
+   "published_rate": 4966,
+   "staked_node_id": 37
+  },
+  {
+   "account": "0.0.111148",
+   "balance_tinybar": "330668765005142",
+   "last_reward_timestamp": "1789086006.825655104",
+   "pending_reward_tinybar": "1400389195831",
+   "published_rate": 4966,
+   "staked_node_id": 11
+  },
+  {
+   "account": "0.0.133375",
+   "balance_tinybar": "102237867281939",
+   "last_reward_timestamp": "1790073127.401962104",
+   "pending_reward_tinybar": "373294681814",
+   "published_rate": 4966,
+   "staked_node_id": 4
+  },
+  {
+   "account": "0.0.136693",
+   "balance_tinybar": "183490330317333",
+   "last_reward_timestamp": "1789226720.384055104",
+   "pending_reward_tinybar": "758090174450",
+   "published_rate": 4966,
+   "staked_node_id": 30
+  },
+  {
+   "account": "0.0.150397",
+   "balance_tinybar": "108133652689266",
+   "last_reward_timestamp": "1792253474.694607867",
+   "pending_reward_tinybar": "256325414089",
+   "published_rate": 4966,
+   "staked_node_id": 11
+  },
+  {
+   "account": "0.0.203292",
+   "balance_tinybar": "136861014039672",
+   "last_reward_timestamp": "1795078186.706402104",
+   "pending_reward_tinybar": "95782368872",
+   "published_rate": 4966,
+   "staked_node_id": 26
+  }
+ ],
+ "captured_at": "2026-12-03T14:12:34Z",
+ "full_rate_node_count": 26,
+ "note": "accounts on full-rate nodes, for checking published rate against realised payouts",
+ "reward_cap": 4966,
+ "source": "https://mainnet-public.mirrornode.hedera.com/api/v1"
+}
