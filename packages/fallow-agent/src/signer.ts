@@ -1,7 +1,6 @@
 import {
   AccountId, AccountUpdateTransaction, Client, Hbar, PrivateKey,
   TopicCreateTransaction, TopicMessageSubmitTransaction,
-  type TransactionResponse,
 } from "@hiero-ledger/sdk";
 
 /**
@@ -36,10 +35,22 @@ export type AgentSignerOptions = {
   readonly maxFeeHbar?: number;
 };
 
+/**
+ * What a write returns.
+ *
+ * Deliberately NOT the fee. Reading the fee needs a `TransactionRecordQuery`,
+ * which is a PAID query: measured on mainnet, every write was followed three
+ * seconds later by a `CRYPTOTRANSFER` of exactly 202,524 tinybar, which on a
+ * 453,087-tinybar message is a 45% surcharge for the privilege of learning
+ * what the message cost. The mirror node knows every `charged_tx_fee` for
+ * free, and `reconcileCosts` already reads them there, so the query bought
+ * nothing the books did not already have.
+ *
+ * `getReceipt` stays: receipt queries are free, which the same measurement
+ * confirms — one paid query per write, not two.
+ */
 export type Submitted = {
   readonly transactionId: string;
-  /** What the network actually charged, in tinybar. Read, not estimated. */
-  readonly feeTinybar: bigint;
 };
 
 export type TopicCreated = Submitted & { readonly topicId: string };
@@ -47,7 +58,6 @@ export type TopicCreated = Submitted & { readonly topicId: string };
 export type MessagePublished = Submitted & {
   readonly topicId: string;
   readonly sequenceNumber: number;
-  readonly consensusTimestamp: string;
 };
 
 export class AgentSigner {
@@ -68,6 +78,16 @@ export class AgentSigner {
     this.#client.setOperator(this.accountId, this.#key);
     this.#maxFee = new Hbar(opts.maxFeeHbar ?? 2);
     this.#client.setDefaultMaxTransactionFee(this.#maxFee);
+  }
+
+  /** The public key, so a caller can check this key controls the account. */
+  get publicKeyRaw(): string {
+    return this.#key.publicKey.toStringRaw();
+  }
+
+  /** The EVM address the key derives, for verifying a hollow account. */
+  get evmAddress(): string {
+    return this.#key.publicKey.toEvmAddress();
   }
 
   /** Build a signer from the environment. Throws rather than running keyless. */
@@ -100,7 +120,7 @@ export class AgentSigner {
     const receipt = await tx.getReceipt(this.#client);
     const topicId = receipt.topicId;
     if (!topicId) throw new Error("the topic was created but the receipt carried no topic id");
-    return { topicId: topicId.toString(), ...(await cost(tx, this.#client)) };
+    return { topicId: topicId.toString(), transactionId: tx.transactionId.toString() };
   }
 
   /**
@@ -129,13 +149,10 @@ export class AgentSigner {
     if (seq === null || seq === undefined) {
       throw new Error("the message was submitted but the receipt carried no sequence number");
     }
-    const record = await tx.getRecord(this.#client);
     return {
       topicId,
       sequenceNumber: Number(seq.toString()),
-      consensusTimestamp: record.consensusTimestamp.toString(),
       transactionId: tx.transactionId.toString(),
-      feeTinybar: BigInt(record.transactionFee.toTinybars().toString()),
     };
   }
 
@@ -157,7 +174,7 @@ export class AgentSigner {
       .setMaxTransactionFee(this.#maxFee)
       .execute(this.#client);
     await tx.getReceipt(this.#client);
-    return cost(tx, this.#client);
+    return { transactionId: tx.transactionId.toString() };
   }
 
   close(): void {
@@ -196,11 +213,4 @@ function parseKey(raw: string): PrivateKey {
   }
 }
 
-/** What the network charged, from the record rather than from an estimate. */
-async function cost(tx: TransactionResponse, client: Client): Promise<Submitted> {
-  const record = await tx.getRecord(client);
-  return {
-    transactionId: tx.transactionId.toString(),
-    feeTinybar: BigInt(record.transactionFee.toTinybars().toString()),
-  };
-}
+

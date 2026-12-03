@@ -29,9 +29,50 @@ async function balanceOf(id: string): Promise<bigint> {
   return tinybar(raw);
 }
 
+/**
+ * Refuse to write with a key that does not control the account.
+ *
+ * A raw 32-byte hex key parses as EITHER curve, and the two give different
+ * public keys, so "the key is valid" says nothing about whether it owns the
+ * account. Pointing a mainnet run at the wrong account of the two in a wallet
+ * would fail with INVALID_SIGNATURE several transactions in, after paying
+ * fees. This checks first, against what the account publishes.
+ *
+ * A hollow account publishes no key at all — it is created by receiving funds
+ * at an EVM address and its key is set when it first signs — so for those the
+ * check is against the EVM address the key derives.
+ */
+async function assertKeyControlsAccount(signer: AgentSigner) {
+  const id = signer.accountId.toString();
+  const a = await mc.get<{ key?: { _type?: string; key?: string }; evm_address?: string | null }>(
+    `/accounts/${id}?limit=1`,
+  );
+  if (!a) throw new Error(`${id} does not exist on ${network}`);
+  const published = a.key?.key?.toLowerCase();
+  const derived = signer.publicKeyRaw.toLowerCase();
+  if (published) {
+    if (published !== derived) {
+      throw new Error(
+        `the key in .env.local does not control ${id}: it publishes ${a.key?._type} ` +
+        `${published}, the key derives ${derived}`,
+      );
+    }
+    console.log(`key check      ok — matches the ${a.key?._type} key ${id} publishes`);
+    return;
+  }
+  const evm = (a.evm_address ?? "").toLowerCase().replace(/^0x/, "");
+  const mine = signer.evmAddress.toLowerCase().replace(/^0x/, "");
+  if (!evm) throw new Error(`${id} publishes neither a key nor an EVM address; cannot verify control`);
+  if (evm !== mine) {
+    throw new Error(`the key does not control ${id}: its EVM address is 0x${evm}, the key derives 0x${mine}`);
+  }
+  console.log(`key check      ok — hollow account, EVM address 0x${evm} matches the key`);
+}
+
 async function status() {
   const signer = AgentSigner.fromEnv();
   try {
+    await assertKeyControlsAccount(signer);
     const bal = await balanceOf(signer.accountId.toString());
     const net = await networkFromChain(mc);
     console.log(`network        ${network}`);
@@ -54,11 +95,12 @@ async function status() {
 async function createTopic() {
   const signer = AgentSigner.fromEnv();
   try {
+    await assertKeyControlsAccount(signer);
     const memo = `fallow:v1:findings-receipts-revenue-costs:${network}`;
     const r = await signer.createTopic(memo);
     console.log(`topic created  ${r.topicId}`);
-    console.log(`fee charged    ${r.feeTinybar} tinybar (${hbar(r.feeTinybar)} HBAR)`);
     console.log(`transaction    ${r.transactionId}`);
+    console.log(`fee            read from the mirror node by \`book-costs\`, not by a paid query`);
     console.log(`hashscan       https://hashscan.io/${network}/topic/${r.topicId}`);
     console.log();
     console.log(`Add to .env.local:   FALLOW_TOPIC_ID=${r.topicId}`);
@@ -70,13 +112,13 @@ async function createTopic() {
 async function stake() {
   const signer = AgentSigner.fromEnv();
   try {
+    await assertKeyControlsAccount(signer);
     const net = await networkFromChain(mc);
     const bal = await balanceOf(signer.accountId.toString());
     const choice = bestNode(net, bal, DEFAULT_POLICY);
     console.log(`choosing node  ${choice.nodeId} — ${choice.reason}`);
     const r = await signer.stakeSelf(choice.nodeId);
     console.log(`staked         ${signer.accountId.toString()} -> node ${choice.nodeId}`);
-    console.log(`fee charged    ${r.feeTinybar} tinybar (${hbar(r.feeTinybar)} HBAR)`);
     console.log(`transaction    ${r.transactionId}`);
     console.log(`hashscan       https://hashscan.io/${network}/account/${signer.accountId.toString()}`);
   } finally {
@@ -117,10 +159,59 @@ async function publishFindings() {
     console.log();
     console.log(`batch root     ${out.root}`);
     console.log(`findings       ${digests.length} committed to by one message`);
-    console.log(`sequence       ${out.result.sequenceNumber}  at ${out.result.consensusTimestamp}`);
-    console.log(`fee charged    ${out.result.feeTinybar} tinybar  (${hbar(out.result.feeTinybar)} HBAR)`);
-    console.log(`per finding    ${out.result.feeTinybar / BigInt(digests.length)} tinybar`);
+    console.log(`sequence       ${out.result.sequenceNumber}`);
+    console.log(`transaction    ${out.result.transactionId}`);
     console.log(`hashscan       https://hashscan.io/${network}/topic/${out.result.topicId}`);
+  } finally {
+    signer.close();
+  }
+}
+
+/**
+ * Publish ONE finding, so a receipt has something to point at.
+ *
+ * A batch commits to many findings under a root, which is right for volume but
+ * wrong for the prediction-then-outcome proof: `orderingProblems` matches a
+ * receipt's `finding_seq` against FINDING records, and a root is not one. So
+ * the finding Fallow intends to settle later gets its own message and its own
+ * sequence number — published BEFORE the fix, because a prediction made after
+ * the outcome is not a prediction.
+ */
+async function publishFinding() {
+  const id = process.argv[3];
+  if (!id) throw new Error("usage: publish-finding <id>");
+  const signer = AgentSigner.fromEnv();
+  try {
+    const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
+    const net = await networkFromChain(mc);
+    const det = await detect(mc, id);
+    const { snapshot } = await snapshotFromChain(mc, det, { network: net });
+    const bp = buildBlueprint(snapshot);
+    const costed = bp.findings.find((f) => f.severity === "costed");
+    if (!costed || costed.severity !== "costed") {
+      console.log(`${id} has no costed finding to publish; ${bp.counts.flagged} flagged, ${bp.counts.info} info`);
+      return;
+    }
+    const record: Record_ = {
+      type: "FINDING",
+      ts: String(Math.floor(Date.now() / 1000)),
+      target: bp.id,
+      findingId: costed.id,
+      severity: "costed",
+      hbarPerYear: String(costed.hbarPerYear),
+      usdPerYear: String(costed.usdPerYear),
+      rate: String(bp.rateUsed),
+      txHash: blueprintDigest(bp),
+    };
+    const out = await pub.publish(record, { paid: true });
+    if (!out.published) { console.log(`NOT published: ${out.decision.reason}`); return; }
+    console.log(`finding        ${costed.id} on ${bp.id}`);
+    console.log(`costed at      ${costed.hbarPerYear} HBAR/yr  ($${costed.usdPerYear} at $${bp.rateUsed}/HBAR)`);
+    console.log(`digest         ${record.txHash.slice(0, 32)}…`);
+    console.log(`sequence       ${out.result.sequenceNumber}`);
+    console.log(`hashscan       https://hashscan.io/${network}/topic/${out.result.topicId}`);
+    console.log();
+    console.log(`A receipt for this must cite finding_seq ${out.result.sequenceNumber}.`);
   } finally {
     signer.close();
   }
@@ -145,7 +236,7 @@ async function bookCosts() {
     };
     const out = await pub.publish(record, { paid: true });
     if (!out.published) { console.log(`NOT published: ${out.decision.reason}`); return; }
-    console.log(`booked         sequence ${out.result.sequenceNumber}, fee ${out.result.feeTinybar} tinybar`);
+    console.log(`booked         sequence ${out.result.sequenceNumber}`);
     console.log(`note           this COST record's own fee is unbooked until the next reconciliation`);
   } finally {
     signer.close();
@@ -176,7 +267,8 @@ async function books() {
 
 const commands: Record<string, () => Promise<void>> = {
   status, "create-topic": createTopic, stake,
-  "publish-findings": publishFindings, "book-costs": bookCosts, books,
+  "publish-findings": publishFindings, "publish-finding": publishFinding,
+  "book-costs": bookCosts, books,
 };
 const run = commands[cmd];
 if (!run) {

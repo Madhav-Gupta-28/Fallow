@@ -15,7 +15,7 @@ import { MAINNET_MIRROR, MirrorClient, TESTNET_MIRROR } from "@fallow/mirror";
  */
 
 export type BookResult =
-  | { readonly booked: true; readonly sequenceNumber: number; readonly feeTinybar: string }
+  | { readonly booked: true; readonly sequenceNumber: number }
   | { readonly booked: false; readonly why: string };
 
 export async function bookRevenue(entry: {
@@ -55,11 +55,9 @@ export async function bookRevenue(entry: {
         { paid: true },
       );
       if (!out.published) return { booked: false, why: out.decision.reason };
-      return {
-        booked: true,
-        sequenceNumber: out.result.sequenceNumber,
-        feeTinybar: out.result.feeTinybar.toString(),
-      };
+      // No fee here: reading it would cost a paid record query worth ~45% of
+      // the message. `reconcileCosts` reads every fee from the mirror node.
+      return { booked: true, sequenceNumber: out.result.sequenceNumber };
     } finally {
       signer.close();
     }
