@@ -1,0 +1,17 @@
+{
+  "name": "@fallow/tx",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Encodes a RemedySpec into unsigned Hedera transaction bytes. The only package that depends on the Hedera SDK, and it holds no key.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@fallow/core": "workspace:*"
+  }
+}
