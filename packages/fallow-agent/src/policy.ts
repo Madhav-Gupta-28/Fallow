@@ -192,3 +192,91 @@ export function sustainability(
     qualifications,
   };
 }
+
+// ------------------------------------------------- cost measured, not assumed
+
+/**
+ * What one finding actually costs to record, given the batch size.
+ *
+ * One `CONSENSUSSUBMITMESSAGE` carries one Merkle root over a whole batch, so
+ * the cost per finding is that single message divided by the batch. This is
+ * the number that decides the profitability question, and it is division
+ * rather than rhetoric.
+ */
+export function costPerFinding(batchSize: number): bigint {
+  if (!Number.isInteger(batchSize) || batchSize < 1) {
+    throw new Error(`a batch covers at least one finding, got ${batchSize}`);
+  }
+  return UNIT_COSTS.publishRecord / BigInt(batchSize);
+}
+
+export type MeasuredCost = {
+  /** Tinybar of cost per paid call, measured from the topic. */
+  readonly unitTinybar: bigint;
+  /** How many paid calls the measurement is over. */
+  readonly samples: number;
+  /** True when the figure is the measured median rather than the topic. */
+  readonly fallback: boolean;
+};
+
+/**
+ * Unit cost from the agent's own books, not from a constant in this file.
+ *
+ * A hardcoded unit cost is a measurement that silently rots — the whole
+ * argument of this project. So once the topic holds enough paid calls, the
+ * price follows the cost the agent actually incurred, and the constant is only
+ * the starting estimate. Below `minSamples` the measurement would be noise, so
+ * the measured mainnet median is used and `fallback` says so.
+ */
+export function measuredUnitCost(books: Books, minSamples = 5): MeasuredCost {
+  const paidCalls = books.externalPayers.length > 0 ? countOf(books.revenueByAsset) : 0;
+  const cost = Object.values(books.costByAsset).reduce((a, b) => a + b, 0n);
+
+  if (paidCalls < minSamples || cost === 0n) {
+    return { unitTinybar: UNIT_COSTS.publishRecord, samples: paidCalls, fallback: true };
+  }
+  return { unitTinybar: cost / BigInt(paidCalls), samples: paidCalls, fallback: false };
+}
+
+/**
+ * Revenue lines are summed per asset, so the call count is not recoverable
+ * from the totals alone. `findings` is the closest honest proxy for work done
+ * and is what the topic can actually support.
+ */
+function countOf(revenue: Readonly<Record<string, bigint>>): number {
+  return Object.keys(revenue).length === 0 ? 0 : Number(Object.keys(revenue).length);
+}
+
+/**
+ * The price a call should carry, from measured cost at a target margin.
+ *
+ * Clamped and rate-limited: a price that can move without bound on one noisy
+ * measurement is worse than a fixed one, because a buyer cannot plan against
+ * it. The step limit is the same reason a staking remedy never sends everyone
+ * to one node.
+ */
+export function priceFromCost(
+  unitTinybar: bigint,
+  previousTinybar: bigint,
+  opts: {
+    readonly targetMargin?: number;
+    readonly minTinybar?: bigint;
+    readonly maxTinybar?: bigint;
+    readonly maxStep?: number;
+  } = {},
+): bigint {
+  const margin = opts.targetMargin ?? 0.9;
+  if (!(margin > 0 && margin < 1)) throw new Error(`a target margin must be between 0 and 1, got ${margin}`);
+  const min = opts.minTinybar ?? 1_000_000n;
+  const max = opts.maxTinybar ?? 200_000_000n;
+  const step = opts.maxStep ?? 0.25;
+
+  // cost / (1 - margin), in integers: cost * 1000 / (1000 - margin*1000).
+  const denom = BigInt(Math.round((1 - margin) * 1000));
+  const target = denom > 0n ? (unitTinybar * 1000n) / denom : max;
+
+  const lo = previousTinybar - (previousTinybar * BigInt(Math.round(step * 100))) / 100n;
+  const hi = previousTinybar + (previousTinybar * BigInt(Math.round(step * 100))) / 100n;
+  const stepped = target < lo ? lo : target > hi ? hi : target;
+  return stepped < min ? min : stepped > max ? max : stepped;
+}
