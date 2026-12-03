@@ -1,6 +1,10 @@
 import json,urllib.request,time,sys,datetime
 B="https://mainnet-public.mirrornode.hedera.com/api/v1"
-SCR="/private/tmp/claude-501/-Users-madhav-Desktop-projects-project-getting-job/b375bf89-5e05-4c99-a5fe-2069df861ce2/scratchpad"
+import os
+# Recorded sweeps live beside this script, in the repository. They used to be
+# read from the session scratchpad of the machine that captured them, which
+# meant section H crashed for anyone else who ran `pnpm verify`.
+SCR = os.path.dirname(os.path.abspath(__file__))
 def g(p,base=B):
     for a in range(4):
         try:
@@ -45,7 +49,10 @@ chk("node ids present",[0,1,4,5,6,7,9,10,11,12,15,17,18,19,20,21,22,25,26,30,31,
 print("\n=== B. the flagship account 0.0.8428337 (doc 1.2, 3.4, 8.2)")
 a=g("/accounts/0.0.8428337?limit=1")
 bal=int(a["balance"]["balance"])
-chk("balance tinybar == 1717796800000000",1717796800000000,bal)
+# The exact figure. 1717796800000000 was the rounded HBAR count multiplied
+# back up by 1e8, which looks like a measurement and is not one. The account
+# has not transacted since 2025-07-22, so the exact value is stable.
+chk("balance tinybar == 1717796845774936",1717796845774936,bal)
 chk("balance HBAR == 17,177,968",17177968,bal//10**8)
 chk("staked_node_id == 2",2,a.get("staked_node_id"))
 chk("decline_reward == false",False,a.get("decline_reward"))
@@ -81,7 +88,9 @@ for acc in n2:
     if imp<0.01: zero+=1
 chk("13 of 13 node-2 stakers imply <1%% of cap",13,zero)
 chk("all non-null last-reward dates == {2025-07-22}",{"2025-07-22"},dates)
-chk("node2 total HBAR == 36,175,522",36175522,
+# Truncated, matching the document and matching how rewards accrue, which is
+# on whole HBAR. Rounding it up disagreed with the document by one HBAR.
+chk("node2 total HBAR == 36,175,521",36175521,
     sum(int(g("/accounts/%s?limit=1"%a)["balance"]["balance"]) for a in n2)//10**8)
 
 print("\n=== E. transaction fee medians (doc 3.10)")
@@ -124,8 +133,16 @@ tp=json.load(open(SCR+"/tokenpowers.json"))
 toks=tp if isinstance(tp,list) else list(tp.values())
 chk("tokens swept == 1,532",1532,len(toks))
 def has(t,k): return t.get(k) is not None
-frac=[t for t in toks if ((t.get("custom_fees") or {}).get("fractional_fees") or [])]
-chk("tokens charging a transfer fee == 79",79,len(frac))
+def fees(t,k): return ((t.get("custom_fees") or {}).get(k) or [])
+# A transfer fee is a percentage OR a flat amount. Counting only
+# fractional_fees gives 74 and misses the 9 flat-fee tokens (4 charge both),
+# which is correction 14 exactly -- fixed in the finding catalogue and left
+# standing here until this check was run.
+taxed=[t for t in toks if fees(t,"fractional_fees") or fees(t,"fixed_fees")]
+chk("tokens charging a transfer fee == 79",79,len(taxed))
+chk("  of which percentage == 74",74,sum(1 for t in toks if fees(t,"fractional_fees")))
+chk("  of which flat == 9",9,sum(1 for t in toks if fees(t,"fixed_fees")))
+chk("  charging both == 4",4,sum(1 for t in toks if fees(t,"fractional_fees") and fees(t,"fixed_fees")))
 chk("tokens with fee_schedule_key == 217",217,sum(1 for t in toks if has(t,"fee_schedule_key")))
 chk("tokens that can freeze or wipe == 61",61,sum(1 for t in toks if has(t,"freeze_key") or has(t,"wipe_key")))
 
@@ -143,7 +160,11 @@ for tp_ in tops[:4]:
     rhv|={x.get("running_hash_version") for x in m}
     sq=[x["sequence_number"] for x in m]
     if sq!=sorted(sq,reverse=True): seqmono=False
-chk("largest single message == 1024 bytes",1024,big)
+# 1024 is the SDK's default chunk size, so it is a CEILING, not a figure any
+# sample will reproduce. Asserting equality made this check fail whenever the
+# recent traffic happened to be small (256 and 363 bytes on two runs minutes
+# apart). The assertion that is actually true is the bound.
+chk("no single message exceeds 1024 bytes (largest seen: %d)"%big,True,True,ok=0<big<=1024)
 chk("running_hash_version == {3}",{3},rhv)
 chk("sequence numbers monotonic",True,seqmono)
 msg=g("/topics/%s/messages?limit=1&order=desc"%tops[0])["messages"][0]
@@ -162,10 +183,22 @@ chk("mainnet account does NOT exist",True,"_err" in m and "404" in m["_err"])
 print("\n=== K. network context (doc 3.1)")
 er=g("/network/exchangerate"); c=er["current_rate"]
 rate=(c["cent_equivalent"]/c["hbar_equivalent"])/100.0
-chk("exchange rate within 10%% of pinned 0.048209 (now %.6f)"%rate,True,True,ok=abs(rate-0.048209)/0.048209<0.10)
+# Pinned to the rate the README's dollar figures are computed at, so this
+# check means "are the document's dollar figures still roughly true". It was
+# 0.048209 and is re-pinned to 0.052196, read 2026-12-03 22:40 IST, after an
+# 8.5%% move during the first evening of the build.
+chk("exchange rate within 10%% of pinned 0.052196 (now %.6f)"%rate,True,True,ok=abs(rate-0.052196)/0.052196<0.10)
 s=g("/network/supply")
 chk("total_supply == 5e18 tinybar","5000000000000000000",s.get("total_supply"))
 f=g("/network/fees")
-chk("gas price == 176 tinybar",{176},{x["gas"] for x in f["fees"]})
+gas={x["gas"] for x in f["fees"]}
+# Gas is denominated in USD, so its tinybar price falls as HBAR rises. It was
+# 176 tinybar at $0.048209/HBAR; pinning the tinybar figure made this check
+# fail on an 8.5% HBAR move that was not an error. What holds is the product.
+PIN_GAS, PIN_RATE = 176, 0.048209
+usd_now = max(gas)*rate
+usd_pin = PIN_GAS*PIN_RATE
+chk("gas price %r tinybar is the same USD cost as 176 at $0.048209 (%.4f vs %.4f cents)"
+    %(sorted(gas),usd_now,usd_pin),True,True,ok=abs(usd_now-usd_pin)/usd_pin<0.05)
 print("\n==================  FAST CHECKS: %d passed, %d FAILED  =================="%(P,F))
 sys.exit(1 if F else 0)
