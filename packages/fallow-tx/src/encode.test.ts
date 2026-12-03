@@ -1,17 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AccountId, AccountUpdateTransaction, ContractUpdateTransaction, PrivateKey,
-  Timestamp, Transaction, TransactionId, TransferTransaction,
+  AccountAllowanceApproveTransaction, AccountId, AccountUpdateTransaction,
+  ContractUpdateTransaction, PrivateKey, Timestamp, Transaction, TransactionId,
+  TransferTransaction,
 } from "@hiero-ledger/sdk";
-import { encodeContractRemedy, encodeRemedy } from "./index.ts";
+import { encodeContractRemedy, encodeFor, encodeRemedy } from "./index.ts";
 
 // A fixed transaction id, so encoding is deterministic and the bytes of a
 // given remedy are the same on every run.
 const FIXED = TransactionId.withValidStart(
   AccountId.fromString("0.0.8428337"), new Timestamp(1796300000, 0),
 );
-const opts = { findingId: "dead-node-zero", transactionId: FIXED };
+// Node accounts are read from the live address book in production; pinned
+// here so encoding is deterministic. 0.0.3 and 0.0.7 are live node accounts
+// (nodes 0 and 4); 0.0.5 deliberately is not used anywhere, because it
+// belonged to node 2 and no longer exists.
+const NODES = ["0.0.3", "0.0.7", "0.0.9"];
+const opts = { findingId: "dead-node-zero", transactionId: FIXED, nodeAccountIds: NODES };
 
 /** Every account field an AccountUpdateTransaction is able to set. */
 const ALL_ACCOUNT_FIELDS = [
@@ -156,7 +162,7 @@ test("encoding the same remedy twice produces identical bytes", () => {
 test("the memo names the finding, so a holder can tell what they are signing for", () => {
   const u = encodeRemedy(
     { op: "set-staked-node", target: "0.0.8428337", nodeId: 49 },
-    { findingId: "unstaked", transactionId: FIXED },
+    { findingId: "unstaked", transactionId: FIXED, nodeAccountIds: NODES },
   );
   assert.equal(u.memo, "fallow:fix:unstaked");
   assert.equal(Transaction.fromBytes(u.bytes).transactionMemo, "fallow:fix:unstaked");
@@ -168,5 +174,69 @@ test("a malformed target is rejected rather than encoded", () => {
       () => encodeRemedy({ op: "set-staked-node", target: bad, nodeId: 49 }, opts),
       `should refuse to encode for target ${JSON.stringify(bad)}`,
     );
+  }
+});
+
+test("revoking a blanket NFT approval actually names the spender and the flag", async () => {
+  // The bug: this was built with AccountAllowanceDeleteTransaction
+  // .deleteAllTokenNftAllowances(new NftId(token, 0), owner). Decoded, that is
+  // a deletion of serial "0" — serials start at 1, so an NFT that cannot
+  // exist — with the spender absent from the bytes entirely, while the summary
+  // promised to revoke that spender's approval for the whole collection. A
+  // holder warned their NFTs were exposed would have signed a no-op.
+  const u = encodeRemedy(
+    { op: "revoke-nft-allowance", target: "0.0.1001", spender: "0.0.2002", tokenId: "0.0.3003" },
+    opts,
+  );
+  const decoded = Transaction.fromBytes(u.bytes) as InstanceType<typeof AccountAllowanceApproveTransaction>;
+
+  assert.ok(decoded instanceof AccountAllowanceApproveTransaction,
+    "revoking approved-for-all is an approve with the flag false, not a delete");
+  const approvals = decoded.tokenNftApprovals;
+  assert.equal(approvals.length, 1);
+  const a = approvals[0]!;
+  assert.equal(a.tokenId?.toString(), "0.0.3003");
+  assert.equal(a.ownerAccountId?.toString(), "0.0.1001");
+  assert.equal(a.spenderAccountId?.toString(), "0.0.2002", "the spender must be in the bytes");
+  assert.equal(a.allSerials, false, "all-serials set false is the revocation");
+  assert.deepEqual(a.serialNumbers ?? [], [], "no individual serial is named");
+
+  // And the bytes mention the spender, which the old form did not.
+  assert.ok(JSON.stringify(approvals.map((x) => x.spenderAccountId?.toString())).includes("0.0.2002"));
+});
+
+test("a transaction cannot be frozen against a node account list we did not read", () => {
+  // The old default was ["0.0.3","0.0.4","0.0.5"] and 0.0.5 is not a live node
+  // account: it was node 2's, the node this product exists to find. One
+  // submission in three would have failed with INVALID_NODE_ACCOUNT.
+  assert.throws(
+    () => encodeRemedy({ op: "set-staked-node", target: "0.0.8428337", nodeId: 49 },
+      { findingId: "x", transactionId: FIXED, nodeAccountIds: [] }),
+    /nodeAccountIds is required/,
+  );
+  assert.throws(
+    () => encodeContractRemedy("0.0.3964804", 49,
+      { findingId: "x", transactionId: FIXED, nodeAccountIds: [] }),
+    /nodeAccountIds is required/,
+  );
+});
+
+test("the dispatcher picks the transaction type from the entity kind", () => {
+  // Two encoders and no dispatcher is how a contract gets an AccountUpdate.
+  const spec = { op: "set-staked-node", target: "0.0.3964804", nodeId: 49 } as const;
+
+  const asAccount = Transaction.fromBytes(encodeFor(spec, "account", opts).bytes);
+  const asContract = Transaction.fromBytes(encodeFor(spec, "contract", opts).bytes);
+  assert.equal(asAccount.constructor === asContract.constructor, false,
+    "the same spec must encode differently for the two kinds");
+  assert.match(encodeFor(spec, "contract", opts).summary, /^Stake contract /);
+  assert.match(encodeFor(spec, "account", opts).summary, /^Stake 0\.0\.3964804 to node 49$/);
+
+  // A contract has no allowance transaction, and a token has no remedy at all.
+  assert.throws(() => encodeFor(
+    { op: "revoke-crypto-allowance", target: "0.0.1", spender: "0.0.2" }, "contract", opts),
+    /must be set-staked-node/);
+  for (const kind of ["token", "nft", "topic"] as const) {
+    assert.throws(() => encodeFor(spec, kind, opts), /no remedy transaction for a/);
   }
 });

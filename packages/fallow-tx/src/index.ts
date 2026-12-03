@@ -1,9 +1,9 @@
 import {
-  AccountAllowanceApproveTransaction, AccountAllowanceDeleteTransaction, AccountId,
-  AccountUpdateTransaction, ContractId, ContractUpdateTransaction, Hbar, NftId,
-  TokenId, TransferTransaction, TransactionId, type Transaction,
+  AccountAllowanceApproveTransaction, AccountId, AccountUpdateTransaction,
+  ContractId, ContractUpdateTransaction, Hbar, TokenId, TransferTransaction,
+  TransactionId, type Transaction,
 } from "@hiero-ledger/sdk";
-import type { RemedySpec } from "@fallow/core";
+import type { Kind, RemedySpec } from "@fallow/core";
 
 /**
  * Unsigned transaction bytes, plus what they do in words.
@@ -17,22 +17,48 @@ import type { RemedySpec } from "@fallow/core";
 export type UnsignedTx = {
   readonly bytes: Uint8Array;
   readonly summary: string;
-  /** The account fields this update sets. The invariant is that there is one. */
+  /**
+   * What this transaction changes, as field names.
+   *
+   * For the three staking remedies it is exactly one account field, and a test
+   * asserts that. The allowance and balance remedies change no account field
+   * at all — they write an allowance entry or move one tinybar — so the list
+   * is empty for them, and the earlier claim that "the invariant is that there
+   * is one" was simply untrue of four of the seven operations.
+   */
   readonly fieldsTouched: readonly string[];
   readonly transactionId: string;
   readonly memo: string;
 };
-
-/** The node account ids a frozen transaction may be submitted to. */
-const DEFAULT_NODES = ["0.0.3", "0.0.4", "0.0.5"];
 
 export type EncodeOptions = {
   /** Which finding this fixes, recorded in the transaction memo. */
   readonly findingId: string;
   /** Overridden in tests so encoding is deterministic. */
   readonly transactionId?: TransactionId;
-  readonly nodeAccountIds?: readonly string[];
+  /**
+   * The node accounts this frozen transaction may be submitted to.
+   *
+   * **Required, and there is no default on purpose.** This used to default to
+   * `["0.0.3", "0.0.4", "0.0.5"]`, and `0.0.5` is not a live node account —
+   * it belonged to node 2, the dead node this product exists to find. A wallet
+   * that picked it would get INVALID_NODE_ACCOUNT, so one submission in three
+   * would have failed for exactly the reason Fallow sells findings about.
+   * Pass `submitNodeAccounts(network)` from `@fallow/core`, which reads them
+   * from the live address book.
+   */
+  readonly nodeAccountIds: readonly string[];
 };
+
+function nodesOf(opts: EncodeOptions): AccountId[] {
+  if (!opts.nodeAccountIds || opts.nodeAccountIds.length === 0) {
+    throw new Error(
+      "nodeAccountIds is required: pass submitNodeAccounts(network) rather than a constant, " +
+      "because node accounts are retired and a stale one fails submission",
+    );
+  }
+  return opts.nodeAccountIds.map((n) => AccountId.fromString(n));
+}
 
 /**
  * Encode a remedy as unsigned bytes.
@@ -44,7 +70,7 @@ export type EncodeOptions = {
 export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx {
   const payer = AccountId.fromString(spec.target);
   const memo = `fallow:fix:${opts.findingId}`;
-  const nodes = (opts.nodeAccountIds ?? DEFAULT_NODES).map((n) => AccountId.fromString(n));
+  const nodes = nodesOf(opts);
   const txId = opts.transactionId ?? TransactionId.generate(payer);
 
   let tx: Transaction;
@@ -106,8 +132,21 @@ export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx 
       break;
     }
     case "revoke-nft-allowance": {
-      tx = new AccountAllowanceDeleteTransaction()
-        .deleteAllTokenNftAllowances(new NftId(TokenId.fromString(spec.tokenId), 0), payer);
+      // `AccountAllowanceDeleteTransaction.deleteAllTokenNftAllowances` was
+      // used here and it does NOT revoke approved-for-all. Decoded, it
+      // produced a deletion of serial "0" of the token for the owner, with
+      // **no spender named anywhere in the bytes** — serial numbers start at
+      // 1, so it referred to an NFT that cannot exist, and it left the blanket
+      // approval untouched. A holder told "this spender can transfer every
+      // NFT you own" would have signed something that did nothing.
+      //
+      // Revoking approved-for-all is an APPROVE transaction that sets the
+      // all-serials flag false for that spender, which is what
+      // `deleteTokenNftAllowanceAllSerials` builds.
+      tx = new AccountAllowanceApproveTransaction()
+        .deleteTokenNftAllowanceAllSerials(
+          TokenId.fromString(spec.tokenId), payer, AccountId.fromString(spec.spender),
+        );
       fields = [];
       summary = `Revoke ${spec.spender}'s approval for all ${spec.tokenId} on ${spec.target}`;
       break;
@@ -137,17 +176,23 @@ export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx 
  * differs, not the logic.
  */
 export function encodeContractRemedy(
-  contractId: string, nodeId: number, opts: EncodeOptions,
+  contractId: string, nodeId: number, opts: EncodeOptions & { readonly payer?: string },
 ): UnsignedTx {
   const id = ContractId.fromString(contractId);
-  const payer = AccountId.fromString(opts.transactionId ? opts.transactionId.accountId!.toString() : contractId);
   const memo = `fallow:fix:${opts.findingId}`;
-  const txId = opts.transactionId ?? TransactionId.generate(payer);
+  // A ContractUpdate must be signed by the contract's ADMIN key, so the fee
+  // payer is the admin's account and not the contract. The previous version
+  // derived the payer from the transaction id when one was given and otherwise
+  // used the contract itself, via a non-null assertion that could throw; the
+  // payer is now stated, defaulting to the contract only because that is the
+  // one id we always have.
+  const payerId = AccountId.fromString(opts.payer ?? contractId);
+  const txId = opts.transactionId ?? TransactionId.generate(payerId);
   const frozen = new ContractUpdateTransaction()
     .setContractId(id)
     .setStakedNodeId(nodeId)
     .setTransactionId(txId)
-    .setNodeAccountIds((opts.nodeAccountIds ?? DEFAULT_NODES).map((n) => AccountId.fromString(n)))
+    .setNodeAccountIds(nodesOf(opts))
     .setTransactionMemo(memo)
     .freeze();
   return {
@@ -157,4 +202,31 @@ export function encodeContractRemedy(
     transactionId: txId.toString(),
     memo,
   };
+}
+
+/**
+ * Encode a remedy for an entity of a known kind.
+ *
+ * The single entry point callers should use. Two separate encoders and no
+ * dispatcher is how a contract ends up with an `AccountUpdate`: the choice
+ * lives at the call site, where it is easy to forget, and the finding's `kind`
+ * field was itself wrong until recently. Choosing here means one place can be
+ * right.
+ */
+export function encodeFor(
+  spec: RemedySpec, kind: Kind, opts: EncodeOptions & { readonly payer?: string },
+): UnsignedTx {
+  if (kind === "contract") {
+    if (spec.op !== "set-staked-node") {
+      throw new Error(
+        `a contract remedy must be set-staked-node, got ${spec.op}; ` +
+        "ContractUpdate cannot write allowances or move HBAR",
+      );
+    }
+    return encodeContractRemedy(spec.target, spec.nodeId, opts);
+  }
+  if (kind !== "account") {
+    throw new Error(`there is no remedy transaction for a ${kind}; its findings are disclosure only`);
+  }
+  return encodeRemedy(spec, opts);
 }
