@@ -54,7 +54,24 @@ export type CostRecord = {
   readonly what: string;
 };
 
-export type Record_ = FindingRecord | ReceiptRecord | RevenueRecord | CostRecord;
+/**
+ * A solvency decision, published so the agent's restraint is auditable.
+ *
+ * "Keeps running without top-ups" is a qualification, and an agent that only
+ * claims to be frugal is indistinguishable from one that got lucky. Each time
+ * the stance changes, the reason goes on the topic beside the balance that
+ * caused it.
+ */
+export type PolicyRecord = {
+  readonly type: "POLICY";
+  readonly ts: string;
+  readonly stance: "normal" | "frugal" | "paused";
+  readonly balanceTinybar: string;
+  readonly reason: string;
+};
+
+export type Record_ =
+  | FindingRecord | ReceiptRecord | RevenueRecord | CostRecord | PolicyRecord;
 
 /** A record read back off the topic, with what the network stamped on it. */
 export type StampedRecord = {
@@ -101,6 +118,8 @@ const parts = (r: Record_): (string | number)[] => {
       return ["REVENUE", RECORD_VERSION, r.ts, r.payer, r.amountTinybar, r.asset, r.what];
     case "COST":
       return ["COST", RECORD_VERSION, r.ts, r.payee, r.amountTinybar, r.asset, r.what];
+    case "POLICY":
+      return ["POLICY", RECORD_VERSION, r.ts, r.stance, r.balanceTinybar, r.reason];
   }
 };
 
@@ -124,7 +143,7 @@ export function encodeRecord(r: Record_): string {
 }
 
 const EXPECTED: Readonly<Record<string, number>> = {
-  FINDING: 10, RECEIPT: 8, REVENUE: 7, COST: 7,
+  FINDING: 10, RECEIPT: 8, REVENUE: 7, COST: 7, POLICY: 6,
 };
 
 /** Decode one line read back from the topic. Throws rather than guessing. */
@@ -154,6 +173,13 @@ export function decodeRecord(line: string): Record_ {
     }
     case "REVENUE":
       return { type: "REVENUE", ts: f[2]!, payer: f[3]!, amountTinybar: f[4]!, asset: f[5]!, what: f[6]! };
+    case "POLICY": {
+      const st = f[3];
+      if (st !== "normal" && st !== "frugal" && st !== "paused") {
+        throw new BadRecord(line, `unknown stance ${String(st)}`);
+      }
+      return { type: "POLICY", ts: f[2]!, stance: st, balanceTinybar: f[4]!, reason: f[5]! };
+    }
     default:
       return { type: "COST", ts: f[2]!, payee: f[3]!, amountTinybar: f[4]!, asset: f[5]!, what: f[6]! };
   }
