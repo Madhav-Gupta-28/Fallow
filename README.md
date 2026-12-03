@@ -114,7 +114,7 @@ The architecture is complete and verified; the scanner and the page are built ag
   and no signer; `fallow-tx` is the only package that touches the Hedera SDK and it holds no
   key; `fallow-agent` is the record format for the HCS topic, the replay that rebuilds state
   from it, and the income statement reduced from it; `fallow-x402` prices a call in HBAR,
-  which x402 will not do from a dollar price. **98 tests, all offline**, all over snapshots
+  which x402 will not do from a dollar price. **100 tests, all offline**, all over snapshots
   recorded from mainnet and against the installed payment package.
 
   All five input kinds scan: an account, a fungible token, an NFT collection, a contract and
@@ -163,13 +163,13 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
 | The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
-| The tests run with no network and no key | `pnpm install && pnpm test` → 98 pass |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 100 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 | Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
 
 Two more things worth a minute:
 
-- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 38 things this project got wrong**,
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 40 things this project got wrong**,
   how each was caught and what it cost. Five were found by the verification harness
   disagreeing with the document, three by running a dependency instead of reading its README,
   and two by decoding the bytes of a transaction instead of trusting the method that built

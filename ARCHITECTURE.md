@@ -2333,6 +2333,28 @@ expensive section of this document and the reason the rest of it can be trusted.
     that something else is writing to, and **a check whose result is displayed rather than
     acted on is not a check.** Fixed forward rather than by rewriting pushed history, so one
     commit in the history does not build and every commit after it does.
+39. **A measurement that could never be taken, committed with a message saying it was.** The
+    unit cost was meant to come from the agent's own books rather than a constant in the
+    source — the fix for exactly the sort of rotting figure §16 is full of. It divided the
+    total cost by `countOf(revenueByAsset)`, which returns the number of **distinct assets**.
+    Everything is priced in HBAR, so that is always `1`, which is always below the five-sample
+    threshold, so the function **always returned the hardcoded constant** while reporting
+    `samples: 1`. Unreachable code wearing the costume of a measurement, and the commit
+    message — *"Take the unit cost from the agent's own books instead of a constant"* — was
+    false when it was written. `Books` now counts `revenueEntries` and `costEntries`
+    separately from their totals, because a per-asset total cannot tell you how many calls
+    produced it. Same family as correction 23: **a field that is read correctly is not the
+    same as a field that contains what you think.**
+40. **Cost-plus pricing used as the price, which walked $0.01 down to $0.003.** The price was
+    recomputed each evaluation as cost over a target margin, rate-limited to 25% a step.
+    Measured against the real figures that converges on 5,726,670 tinybar in five steps —
+    down from the 19,158,557 that §6.3 justifies as the observed global x402 median and 20×
+    the nearest rival. The cost here is so small that cost-plus is **far below** what the
+    market pays, so following it discards the pricing rationale to chase a constraint that
+    does not bind. Cost-plus is now a **floor**: `priceFor()` returns the market price
+    unchanged while it clears that floor, and moves only upwards, rate-limited, if measured
+    cost ever rises above it. **A number that should respond to a constraint must not be
+    driven by it when it is not the binding one.**
 
 ---
 
