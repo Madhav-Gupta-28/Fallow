@@ -25,7 +25,12 @@ export function scanAccount(snap: Snapshot, policy: Policy): Finding[] {
   const balHbar = wholeHbar(bal);
   const rate = net.usdPerHbar;
   const at = `/accounts/${a.account}`;
-  const kind = "account" as const;
+  // The kind comes from the snapshot, not from this function's name. Hardcoding
+  // "account" labelled every finding on a CONTRACT as an account finding, and
+  // a caller choosing an encoder by that field would build an
+  // AccountUpdateTransaction for a contract — which is not the transaction
+  // that sets staking on one. See ARCHITECTURE.md section 16 item 30.
+  const kind = snap.kind;
 
   const costed = (
     f: Omit<CostedFinding, "severity" | "hbarPerYear" | "usdPerYear" | "rateUsed" | "kind" | "readAt" | "oneOff">
