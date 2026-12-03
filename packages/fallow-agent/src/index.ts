@@ -10,6 +10,9 @@ export {
 } from "./books.ts";
 export { replayTopic, type Replay } from "./replay.ts";
 export {
+  scanForReceipts, type ReceiptScan, type Settleable,
+} from "./receipts.ts";
+export {
   leafHash, merkleProof, merkleRoot, rootFromProof, verifyInclusion, type ProofStep,
 } from "./merkle.ts";
 export {

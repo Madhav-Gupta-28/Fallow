@@ -9,7 +9,7 @@ import { AgentSigner } from "@fallow/agent/signer";
 import { Publisher, reconcileCosts, reconcileRevenue } from "@fallow/agent/publish";
 import {
   blueprintDigest, decideSpend, reduceBooks, replayTopic, sustainability,
-  orderingProblems, measuredUnitCost, type Record_,
+  orderingProblems, measuredUnitCost, scanForReceipts, type Record_,
 } from "@fallow/agent";
 import { MirrorClient, MAINNET_MIRROR, TESTNET_MIRROR, networkFromChain, detect, snapshotFromChain } from "@fallow/mirror";
 import { bestNode, buildBlueprint, DEFAULT_POLICY, rewardCap, tinybar } from "@fallow/core";
@@ -282,6 +282,39 @@ async function bookRevenue() {
   }
 }
 
+/**
+ * One pass of the receipt loop: settle any finding whose reward has landed.
+ *
+ * Idempotent and derived from the chain, so running it twice does nothing the
+ * second time and a judge can run it themselves.
+ */
+async function checkReceipts() {
+  const signer = AgentSigner.fromEnv();
+  try {
+    const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
+    const replay = await replayTopic(mc, requireTopic());
+    const scan = await scanForReceipts(mc, replay.records);
+    console.log(`findings settled already ${scan.settled}`);
+    console.log(`waiting for a reward      ${scan.waiting.length}`);
+    for (const w of scan.waiting) console.log(`   seq ${w.findingSeq} on ${w.target}`);
+    console.log(`settleable now            ${scan.settleable.length}`);
+    for (const s of scan.settleable) {
+      console.log(`   seq ${s.findingSeq} on ${s.target}: ${s.realisedTinybar} tinybar at ${s.rewardTimestamp}`);
+      const record: Record_ = {
+        type: "RECEIPT", ts: String(Math.floor(Date.now() / 1000)), target: s.target,
+        findingId: s.findingId, fixTxId: s.fixTxId,
+        realisedTinybar: s.realisedTinybar.toString(), findingSeq: s.findingSeq,
+      };
+      const out = await pub.publish(record, { paid: true });
+      if (!out.published) { console.log(`      NOT published: ${out.decision.reason}`); continue; }
+      console.log(`      receipt at sequence ${out.result.sequenceNumber}, settling finding ${s.findingSeq}`);
+    }
+    if (scan.settleable.length === 0) console.log("nothing to settle on this pass");
+  } finally {
+    signer.close();
+  }
+}
+
 /** Replay the topic and print the books, exactly as /books does. */
 async function books() {
   const topic = requireTopic();
@@ -307,7 +340,8 @@ async function books() {
 const commands: Record<string, () => Promise<void>> = {
   status, "create-topic": createTopic, stake,
   "publish-findings": publishFindings, "publish-finding": publishFinding,
-  "book-costs": bookCosts, "book-revenue": bookRevenue, books,
+  "book-costs": bookCosts, "book-revenue": bookRevenue,
+  "check-receipts": checkReceipts, books,
 };
 const run = commands[cmd];
 if (!run) {
