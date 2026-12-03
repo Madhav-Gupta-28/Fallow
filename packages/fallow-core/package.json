@@ -1,0 +1,9 @@
+{
+  "name": "@fallow/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The finding catalogue and its pricing. Pure functions over a snapshot: no network, no clock, no signer, no SDK.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "node --test src/*.test.ts" }
+}
