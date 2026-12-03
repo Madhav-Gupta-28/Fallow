@@ -913,6 +913,49 @@ already says. Nobody returns a valuation.** That is the gap Fallow occupies, and
 [§2.9](#29-what-is-explicitly-not-claimed) it is a claim with a short shelf life that must
 be re-measured before submission.
 
+**Re-measured on 2026-12-04, across the whole public field rather than one rival.** A
+competitor-absence claim rots on somebody else's schedule, so this is the figure to re-take
+before submission, not the one above.
+
+GitHub, repositories created since 1 December 2026: **37** matching `hedera`, ~199 matching
+`agentic markets`. Every competitor account and topic id found in those repositories was
+resolved against both mirror nodes:
+
+```
+0.0.11716719  mainnet 404 / testnet topic 200      h10x rebalance market
+0.0.11716814  mainnet 404 / testnet account 200    h10x worker
+0.0.11716815  mainnet 404 / testnet account 200    h10x worker
+0.0.10872949  mainnet 404 / testnet account 200    h10x verifier
+0.0.11711903  mainnet 404 / testnet topic 200      AgenticPlace marketspace
+0.0.11709853  mainnet 404 / testnet account 200    the HashScan summariser above
+```
+
+**Six ids, zero mainnet presence.** One id did answer as a mainnet *topic* — and it was
+created 2026-09-18, three months before the event, carrying zstd-compressed payloads from an
+unrelated project that happens to share a number across networks. Checking it rather than
+counting it is the difference between a measurement and a coincidence.
+
+Two entrants target this exact track, both on the **Continuity** track with pre-existing
+codebases:
+
+| Repository | What it is | Where it is |
+| --- | --- | --- |
+| `dev-ayomide/hederamind-ascension` | The strongest. Sells fact-checks over x402, buys its own sources over x402, books on HCS, an Agent Books dashboard, `/api/ledger`, Mirror-Node external-payer flagging, and a repricing-and-pause policy engine. Extends a November 2025 project. | testnet |
+| `enliven17/mimir-ethglobal` | Prediction market with a news-trading agent that earns and spends on its own account. | testnet |
+
+Closest **in kind** is `Panmoni/preflight` — x402-paid HTS token risk checks at $0.005,
+scoring admin, freeze, wipe, supply, pause and fee-schedule keys plus fixed, fractional and
+royalty fees and holder concentration. That is Fallow's token catalogue, built independently,
+which is a useful check that the catalogue is the obvious thing to build. It differs in three
+ways that matter: it is **testnet**, it prices in **USDC** (so a payer needs a token
+association, and the asset can itself carry a transfer fee), and it returns a **verdict**
+where Fallow returns a **dollar figure and the transaction that fixes it**.
+
+So the differentiator is not the finding catalogue, which someone else reached too. It is
+**mainnet, valuation, and a remedy** — and the first of those is a facilitator choice
+([§6.5](#65-the-facilitator-and-why-everyone-else-is-on-testnet)) rather than a hard problem.
+
+
 ### 3.15 The two SDK lineages, and a peer conflict that will break the install
 
 Hedera's SDK has been renamed, both names are live on npm, and **the two packages Fallow
@@ -1343,10 +1386,22 @@ because recommending one node to everyone would saturate it and recreate the def
 
 ## 6. The agent's own books
 
-This is the section the track is actually scored on. The qualifications are: an account
-that both earns and spends, at least one payment received and one own input paid, a
-revenue and cost ledger viewable on HashScan, revenue from counterparties other than the
-builder, a public repo, and a demo video.
+This is the section the track is actually scored on. The **Most Profitable Agent**
+qualifications, as another entrant's submission pack reproduces them:
+
+1. an own Hedera account that **earns and spends**;
+2. revenue from **counterparties other than the builder**;
+3. it **pays for at least one of its own inputs**;
+4. a **revenue and cost ledger viewable on HashScan**;
+5. it **keeps running without top-ups**.
+
+Plus a public repository and a demo video.
+
+**Item 5 was missing from this document until 4 December**, and it is the one Fallow is
+structurally best placed to meet, so it is now stated as arithmetic rather than intent
+([§6.4](#64-why-it-cannot-spend-itself-to-death)). All five are computed from the topic by
+`sustainability()` in `@fallow/agent` and rendered at `/books`, each reading **unmet until
+the chain says otherwise** — a judge table that cannot show `false` is a brochure.
 
 ### 6.1 The account
 
@@ -1444,6 +1499,60 @@ Decisions, each with its reason:
   ([§13](#13-build-order)).
 
 ---
+
+### 6.4 Why it cannot spend itself to death
+
+The fifth qualification is *"keeps running without top-ups"*, and it is answered with two
+measured numbers rather than a promise.
+
+| | Tinybar | Source |
+| --- | --- | --- |
+| One paid call earns | **19,158,557** | $0.01 at $0.052196/HBAR, converted by `@fallow/x402` |
+| Recording it costs | **572,667** | `CONSENSUSSUBMITMESSAGE` median, `nonce == 0` |
+| Margin | **33×** | both sides measured, neither assumed |
+
+Paid work therefore cannot run the treasury down. **Unpaid work can** — the free scan is the
+only thing that spends with nothing coming back — so the free scan is what stops first. Three
+stances, in `@fallow/agent`:
+
+- **normal** — publish everything.
+- **frugal** — below 200 records of headroom, publish only for work somebody paid for. The
+  free scan still *answers*; it is simply not written to the topic.
+- **paused** — below the floor, spend nothing at all.
+
+**The floor is one whole HBAR, and that number is not arbitrary.** Staking rewards accrue on
+whole HBAR, so a treasury that drifts below 1 HBAR stops earning anything and the revenue
+line that needs no customers silently becomes zero. Pausing above that line is what keeps the
+income statement honest.
+
+Each change of stance is published as a `POLICY` record, because an agent that merely claims
+to be frugal is indistinguishable from one that got lucky.
+
+### 6.5 The facilitator, and why everyone else is on testnet
+
+x402 settlement needs a facilitator, and the choice of one decides whether an agent can be
+paid on mainnet at all.
+
+```
+GET https://api.blocky402.com/supported
+  {"kinds":[{"x402Version":2,"scheme":"exact","network":"hedera:mainnet",
+             "extra":{"feePayer":"0.0.10571514"}}],
+   "extensions":["bazaar"],"signers":{"hedera:*":["0.0.10571514"]}}
+```
+
+Read live on 2026-12-04. Three things follow:
+
+1. **`hedera:mainnet` with scheme `exact` is supported**, which is exactly what Fallow needs.
+2. **The facilitator is the fee payer.** `ExactHederaScheme.enhancePaymentRequirements` copies
+   `supportedKind.extra.feePayer` into the payment requirements by itself, so Fallow pays no
+   Hedera fee on settlement.
+3. **`x402.org/facilitator` is testnet-only**, which is the mechanical reason every competitor
+   measured in [§3.14](#314-the-competitive-field-measured-on-chain) is on testnet. Being paid
+   on mainnet is not a harder engineering problem; it is a different facilitator.
+
+`extensions: ["bazaar"]` advertises a discovery directory, but no public listing endpoint
+answers at `/bazaar`, `/services` or `/resources`, so whether a resource server can be listed
+for other agents to find is an **open question** ([§14](#14-open-items-and-known-limits)).
 
 ## 7. User flows
 
@@ -1797,9 +1906,22 @@ fact about the world.**
 
 ## 13. Build order
 
-The event runs 3–10 December 2026. Today is 3 December. The surface a judge touches is
-built first and the depth second, because the best-engineered entry still loses if the
-judge cannot reach it.
+The event window runs 3–10 December 2026, **but submissions close on Sunday 6 December at
+12:00 EST — 17:00 UTC, 22:30 IST.** Two independent entrants' repositories state that same
+moment, one as *"Sun Dec 6, 2026, 12:00 pm EST"* and one as *"7 ธ.ค. 2026 00:00"* Thai time;
+ETHGlobal's own pages return HTTP 403 to automated requests, so it is confirmed from those two
+and should be re-checked on the Hacker Dashboard. **The seven-day order below was written
+against a 10 December submission and would have missed by four days.** The days after the 6th
+are judging.
+
+The surface a judge touches is built first and the depth second, because the best-engineered
+entry still loses if the judge cannot reach it.
+
+**Hedera's pool is $15,000 across several tracks**, each $7,000 split 1st $4,000 / 2nd $2,000
+/ 3rd $1,000: *Most Profitable Agent*, *Smartest DeFi Agent* and *Built on Hedera
+(Continuity)*. Selecting Hedera as a partner prize **covers all of its tracks as one of three
+picks**, so one submission competes for both $7,000 pools and Fallow should be entered for the
+DeFi-agent track as well at no extra cost.
 
 | Day | Build | Done when |
 | --- | --- | --- |
