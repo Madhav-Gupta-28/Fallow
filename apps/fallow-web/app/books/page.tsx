@@ -89,6 +89,7 @@ export default async function BooksPage() {
             <tr><td>Findings published</td><td className="v">{v.books.findings}</td><td>FINDING records</td></tr>
             <tr><td>Receipts settled</td><td className="v">{v.books.receipts}</td><td>RECEIPT records</td></tr>
             <tr><td>Solvency decisions</td><td className="v">{v.books.policies}</td><td>POLICY records</td></tr>
+            <tr><td>Merkle batches</td><td className="v">{v.books.batches}</td><td>BATCH records; the findings above include everything they commit to</td></tr>
             <tr><td>Reward realised for holders</td><td className="v">{hbar(v.books.realisedTinybar)} HBAR</td><td>sum on RECEIPT records</td></tr>
             <tr><td>Messages unreadable</td><td className="v">{v.books.unreadable}</td><td>the topic has no submit key, so anyone may write to it</td></tr>
             <tr><td>Receipts out of order</td><td className="v">{v.ordering.length}</td><td>a receipt must settle an earlier finding</td></tr>
@@ -100,17 +101,29 @@ export default async function BooksPage() {
         Why it cannot spend itself to death
       </h2>
       <p className="sub">
-        One paid call is <b>19,158,557 tinybar</b> at $0.01 and costs one HCS message to
-        record, measured at <b>{v.unitCosts.publishRecord} tinybar</b> — a 33× margin, so paid
-        work can never run the treasury down. A free scan can, which is why the free scan is
-        what stops first. Below {hbar(v.floorTinybar)} HBAR the agent spends nothing at all:
-        staking rewards accrue on whole HBAR, so under that line its own income becomes zero.
+        One paid call is <b>19,158,557 tinybar</b> at $0.01. Recording a finding costs one HCS
+        message, measured at <b>{v.unitCosts.publishRecord} tinybar</b> — but a message carries
+        a Merkle root over <b>{v.batchSize}</b> findings, so the marginal cost of a finding is
+        <b> {v.costPerFindingTinybar} tinybar</b>, and every one of them is still individually
+        provable against a root the network timestamped. That is a{" "}
+        <b>{n(Math.floor(19158557 / Number(v.costPerFindingTinybar)))}×</b> margin rather than
+        33×: the same commitment, amortised.
+      </p>
+      <p className="sub">
+        Paid work therefore cannot run the treasury down. A free scan can, which is why the
+        free scan is what stops first. Below {hbar(v.floorTinybar)} HBAR the agent spends
+        nothing at all: staking rewards accrue on whole HBAR, so under that line its own
+        income would be zero.{" "}
+        {v.measured.fallback
+          ? `The unit cost above is the measured mainnet median, because the topic holds ${v.measured.samples} paid calls and a figure drawn from that would be noise.`
+          : `The unit cost above is measured from this agent's own ${v.measured.samples} paid calls, not from a constant.`}
       </p>
       <div className="ev-wrap">
         <table className="ev">
           <thead><tr><th>Measured cost</th><th>Tinybar</th><th>Paid by</th></tr></thead>
           <tbody>
-            <tr><td>CONSENSUSSUBMITMESSAGE, per record</td><td className="v">{v.unitCosts.publishRecord}</td><td>Fallow</td></tr>
+            <tr><td>CONSENSUSSUBMITMESSAGE, per message</td><td className="v">{v.unitCosts.publishRecord}</td><td>Fallow</td></tr>
+            <tr><td>…per finding, batched {v.batchSize} to a root</td><td className="v">{v.costPerFindingTinybar}</td><td>Fallow</td></tr>
             <tr><td>CONSENSUSCREATETOPIC, once</td><td className="v">{v.unitCosts.createTopic}</td><td>Fallow</td></tr>
             <tr><td>CRYPTOUPDATEACCOUNT, a fix</td><td className="v">{v.unitCosts.updateAccount}</td><td>the holder, in their own wallet</td></tr>
           </tbody>

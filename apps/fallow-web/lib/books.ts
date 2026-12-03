@@ -1,7 +1,8 @@
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
 import {
-  DEFAULT_SPEND_POLICY, orderingProblems, reduceBooks, replayTopic, sustainability,
-  UNIT_COSTS, type Books, type OrderingProblem, type Sustainability,
+  costPerFinding, DEFAULT_SPEND_POLICY, measuredUnitCost, orderingProblems, reduceBooks,
+  replayTopic, sustainability, UNIT_COSTS,
+  type Books, type MeasuredCost, type OrderingProblem, type Sustainability,
 } from "@fallow/agent";
 
 /**
@@ -18,6 +19,15 @@ const MIRROR = process.env["FALLOW_MIRROR"] ?? MAINNET_MIRROR;
 const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
 const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
 /** Accounts Fallow controls. Revenue from these is real but is not a customer. */
+/**
+ * How many findings go under one Merkle root.
+ *
+ * One HCS message is a measured 572,667 tinybar whatever it carries, so this
+ * number divides the marginal cost of a finding. 100 is chosen because a proof
+ * is then at most 7 steps, which stays small enough to serve inline.
+ */
+const BATCH_SIZE = Number(process.env["FALLOW_BATCH_SIZE"] ?? 100);
+
 const SELF = new Set(
   (process.env["FALLOW_SELF_ACCOUNTS"] ?? AGENT).split(",").map((s) => s.trim()).filter(Boolean),
 );
@@ -35,6 +45,10 @@ export type BooksView = {
   readonly ordering: readonly OrderingProblem[];
   readonly unreadable: readonly { readonly sequenceNumber: number; readonly why: string }[];
   readonly unitCosts: { readonly publishRecord: string; readonly createTopic: string; readonly updateAccount: string };
+  /** Cost per finding at the batch size Fallow publishes at. */
+  readonly batchSize: number;
+  readonly costPerFindingTinybar: string;
+  readonly measured: MeasuredCost;
   readonly floorTinybar: string;
   readonly readAt: string;
   readonly hashscan: string | null;
@@ -43,7 +57,7 @@ export type BooksView = {
 const EMPTY_BOOKS: Books = {
   revenueByAsset: {}, costByAsset: {}, externalRevenueByAsset: {},
   externalPayers: [], ownPayers: [], findings: 0, receipts: 0, policies: 0,
-  realisedTinybar: 0n, unreadable: 0, firstSeq: null, lastSeq: null,
+  batches: 0, realisedTinybar: 0n, unreadable: 0, firstSeq: null, lastSeq: null,
 };
 
 const net = (base: string): BooksView["network"] =>
@@ -69,6 +83,8 @@ export async function readBooks(): Promise<BooksView> {
       updateAccount: UNIT_COSTS.updateAccount.toString(),
     },
     floorTinybar: DEFAULT_SPEND_POLICY.floorTinybar.toString(),
+    batchSize: BATCH_SIZE,
+    costPerFindingTinybar: costPerFinding(BATCH_SIZE).toString(),
     readAt,
   };
 
@@ -76,6 +92,7 @@ export async function readBooks(): Promise<BooksView> {
     return {
       ...common, live: false, balanceTinybar: "0", balanceStale: true,
       books: EMPTY_BOOKS, solvency: sustainability(EMPTY_BOOKS, 0n),
+      measured: measuredUnitCost(EMPTY_BOOKS),
       ordering: [], unreadable: [], hashscan: null,
     };
   }
@@ -101,6 +118,7 @@ export async function readBooks(): Promise<BooksView> {
     balanceStale,
     books,
     solvency: sustainability(books, balance),
+    measured: measuredUnitCost(books),
     ordering: orderingProblems(replay.records),
     unreadable: replay.unreadable,
     hashscan: `https://hashscan.io/${net(MIRROR) === "testnet" ? "testnet" : "mainnet"}/topic/${TOPIC}`,
@@ -120,6 +138,7 @@ export function booksToJson(v: BooksView) {
       externalRevenueByAsset: assets(v.books.externalRevenueByAsset),
       realisedTinybar: v.books.realisedTinybar.toString(),
     },
+    measured: { ...v.measured, unitTinybar: v.measured.unitTinybar.toString() },
     solvency: {
       ...v.solvency,
       revenueTinybar: v.solvency.revenueTinybar.toString(),
