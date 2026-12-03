@@ -1,0 +1,13 @@
+{
+  "name": "@fallow/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The agent's own books: the four record types that go on the HCS topic, the replay that rebuilds state from it, and the income statement reduced from it.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "node --test src/*.test.ts" },
+  "dependencies": {
+    "@fallow/core": "workspace:*",
+    "@fallow/mirror": "workspace:*"
+  }
+}
