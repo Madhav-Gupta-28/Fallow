@@ -1,3 +1,10 @@
 packages:
   - "packages/*"
   - "apps/*"
+
+# protobufjs ships a postinstall script that generates static code for its own
+# tooling. Nothing here uses that, and letting an install run arbitrary scripts
+# is not worth it for a dependency we only read protobuf definitions through.
+# Left off deliberately; the Hedera SDK works without it.
+allowBuilds:
+  protobufjs: false
