@@ -1,0 +1,14 @@
+{
+  "name": "fallow",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Find the HBAR that is earning you nothing, and put it back to work.",
+  "type": "module",
+  "engines": { "node": ">=23.0.0" },
+  "scripts": {
+    "test": "node --test --experimental-strip-types \"packages/**/*.test.ts\"",
+    "verify": "python3 -I verify/verify_fast.py",
+    "verify:slow": "python3 -I verify/verify_slow.py"
+  },
+  "license": "MIT"
+}
