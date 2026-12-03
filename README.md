@@ -13,7 +13,13 @@ It never takes custody and never holds your key.
 ## The problem, in one example
 
 Account [`0.0.8428337`](https://hashscan.io/mainnet/account/0.0.8428337) holds
-**17,177,968 HBAR** — about $828,000.
+**17,177,968 HBAR**. That is **$896,621** at $0.052196 per HBAR, the rate the network
+published at 22:40 IST on 2026-12-03.
+
+Every dollar figure below carries the rate it was converted at, because HBAR moves and the
+HBAR figure is the assertion. The rate rose 8.5% during the first evening of this build,
+which is exactly why the live scan converts at whatever the network publishes at the moment
+you ask, and prints that rate on the page.
 
 It is staked to node 2. **Node 2 is not in Hedera's address book.** It has earned nothing
 since **22 July 2025**, and its pending reward is **13.74 HBAR** against the ~311,000 HBAR
@@ -34,14 +40,14 @@ curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.
 
 ## How big this is
 
-Measured against Hedera mainnet on 2026-12-03. Every figure is reproducible with the
-verification harness in [`verify/`](verify/).
+Measured against Hedera mainnet on 2026-12-03, converted at $0.052196 per HBAR. Every
+figure is reproducible with the verification harness in [`verify/`](verify/).
 
 | | |
 | --- | --- |
-| Accounts ≥100,000 HBAR staked to a node **not in the address book** | **578** — 318,561,493 HBAR |
-| Of those, on a node that **provably accrues zero** | **160** — 87,328,965 HBAR |
-| Accounts ≥100,000 HBAR unstaked and not declining rewards | **10,206** — forgoing ~$29.4M/yr |
+| Accounts ≥100,000 HBAR staked to a node **not in the address book** | **578** — 318,561,493 HBAR ($16,627,636) |
+| Of those, on a node that **provably accrues zero** | **160** — 87,328,965 HBAR ($4,558,223) |
+| Accounts ≥100,000 HBAR unstaked and not declining rewards | **10,206** — forgoing 611,239,319 HBAR/yr (~$31.9M) |
 | Account-update transactions **network-wide, per day** | **151** |
 
 Ten thousand accounts in a correctable state, and 151 account updates a day across the
@@ -60,15 +66,61 @@ killing ten candidate products by measurement before picking this one.
 The **implementation is committed here from kickoff onwards**. If anything about that split
 matters for judging, ask and I will answer it directly.
 
+## Try it
+
+**https://fallow-hedera.vercel.app** — paste an id, or use the pre-filled example.
+
+```bash
+# the same scan, as JSON, no key and no account needed
+curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \
+  | jq '{usd: .blueprint.annualUsd, hbar: .blueprint.annualHbar, rate: .blueprint.rateUsed,
+         findings: [.blueprint.findings[].id], requests: .read.totalRequests}'
+```
+
+Or run it locally:
+
+```bash
+pnpm install
+pnpm --filter @fallow/web dev      # then open http://localhost:3000
+```
+
+The page takes one id and nothing else. There is no wallet button, no connection prompt and
+nothing to sign: the whole scan is GET requests against Hedera's public mirror node, so it
+works for an id you do not own and have never seen.
+
+Every card shows the fields it was decided from — endpoint, field, value — so a figure can
+be checked against the chain without trusting this repo. The same scan is available as JSON:
+
+```bash
+curl -s localhost:3000/api/scan/0.0.8428337 | jq '.blueprint.annualUsd, .read'
+```
+
+Measured against mainnet: a cold scan of an account is 13 GET requests to Hedera's public
+mirror node and answers in about 2 seconds. Nothing is written, so a scan of an id you do
+not own is exactly as valid as a scan of one you do.
+
 ## Status
 
-The architecture is complete and verified; the code is being built against it.
+The architecture is complete and verified; the scanner and the page are built against it.
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — the full specification. Every number in it was
   read from mainnet, with the request printed beside it.
 - [`verify/`](verify/) — re-checks the specification against the live network, claim by
   claim, and prints PASS/FAIL. Its first run found seven problems in a document that had
   already been written carefully.
+- [`packages/`](packages/) — `fallow-mirror` reads the chain and nothing else;
+  `fallow-core` turns a snapshot into priced findings and is pure, with no network, no clock
+  and no signer; `fallow-tx` is the only package that touches the Hedera SDK and it holds no
+  key; `fallow-agent` is the record format for the HCS topic, the replay that rebuilds state
+  from it, and the income statement reduced from it; `fallow-x402` prices a call in HBAR,
+  which x402 will not do from a dollar price. **76 tests, all offline**, all over snapshots
+  recorded from mainnet and against the installed payment package.
+
+  All five input kinds scan: an account, a fungible token, an NFT collection, a contract and
+  a topic. Only the account and contract catalogues produce dollar figures — a token's freeze
+  key is a power its issuer holds, not a loss anyone has taken, so it is reported with its
+  reason and no number.
+- [`apps/fallow-web`](apps/fallow-web/) — the page and the free JSON scan.
 
 ## Running it
 
@@ -79,6 +131,37 @@ pnpm install
 pnpm test          # offline, over recorded mainnet snapshots
 pnpm verify        # re-checks the spec against live mainnet (needs python3)
 ```
+
+## For a judge
+
+Six checks, none of which requires trusting this repository. Each one is a command.
+
+| Claim | Check it |
+| --- | --- |
+| The scan works on an id nobody here controls | <https://fallow-hedera.vercel.app/scan/0.0.8428337> |
+| Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
+| The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
+| The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 76 pass |
+| The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
+
+Two more things worth a minute:
+
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 30 things this project got wrong**,
+  how each was caught and what it cost. Four of them were found by the verification harness
+  disagreeing with the document, and three by running a dependency instead of reading its
+  README. It is the section to read if you want to know whether the rest is trustworthy.
+- **Every card on the page prints the endpoint, field and value it was decided from.** If a
+  figure looks wrong, the thing to check is on the card, not in the source.
+
+## Deploying it
+
+The app lives in `apps/fallow-web` inside a pnpm workspace, so the Vercel project's **Root
+Directory** must be set to `apps/fallow-web` with the framework left on auto-detect. Vercel
+then installs from the workspace root, which is what makes `@fallow/core` and
+`@fallow/mirror` resolvable. There is deliberately no `vercel.json`: build and install
+overrides at the repository root make Vercel look for Next.js in the root `package.json`,
+where it is not, and the deploy fails with "No Next.js version detected".
 
 ## Licence
 
