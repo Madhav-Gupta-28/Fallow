@@ -47,9 +47,22 @@ verification harness in [`verify/`](verify/).
 Ten thousand accounts in a correctable state, and 151 account updates a day across the
 whole network. Nobody is fixing this, because nobody is being told.
 
+## What was done when
+
+Stated plainly so nobody has to guess.
+
+The **research, the measurements and the specification were done before the event**, and
+they are dated throughout: every figure in [`ARCHITECTURE.md`](ARCHITECTURE.md) carries the
+date it was read from mainnet, and every test fixture carries a `captured_at` timestamp.
+That work is planning — reading HIPs, enumerating accounts, pricing transactions, and
+killing ten candidate products by measurement before picking this one.
+
+The **implementation is committed here from kickoff onwards**. If anything about that split
+matters for judging, ask and I will answer it directly.
+
 ## Status
 
-Day 0. The architecture is complete and verified; the code is being built against it.
+The architecture is complete and verified; the code is being built against it.
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — the full specification. Every number in it was
   read from mainnet, with the request printed beside it.
