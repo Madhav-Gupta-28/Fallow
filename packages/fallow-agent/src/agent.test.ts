@@ -6,8 +6,8 @@ import {
 } from "./records.ts";
 import { net, orderingProblems, reduceBooks } from "./books.ts";
 import {
-  costPerFinding, decideSpend, DEFAULT_SPEND_POLICY, measuredUnitCost, priceClearsCost,
-  priceFromCost, sustainability, UNIT_COSTS,
+  costPerFinding, costPlusFloor, decideSpend, DEFAULT_SPEND_POLICY, measuredUnitCost,
+  priceClearsCost, priceFor, sustainability, UNIT_COSTS,
 } from "./policy.ts";
 import { leafHash, merkleProof, merkleRoot, verifyInclusion } from "./merkle.ts";
 import { replayTopic } from "./replay.ts";
@@ -380,21 +380,73 @@ test("the books count what a batch commits to, not the number of messages", () =
   assert.deepEqual(books.costByAsset, {}, "nor a cost");
 });
 
-test("the price follows measured cost, and cannot bolt on one noisy reading", () => {
-  const empty = reduceBooks([], SELF);
-  const m0 = measuredUnitCost(empty);
-  assert.equal(m0.fallback, true, "with no samples it uses the measured mainnet median");
-  assert.equal(m0.unitTinybar, UNIT_COSTS.publishRecord);
+test("the unit cost is measured per paid call, not per asset", () => {
+  // The bug this guards: the sample count was the number of distinct ASSETS.
+  // Everything is priced in HBAR, so that is always 1, which is always below
+  // the 5-sample threshold — the measurement could never be reached at all,
+  // and it silently returned the hardcoded constant forever while reporting
+  // `samples: 1`. Unreachable code that claims to be a measurement.
+  const call = { type: "REVENUE", ts: "1.0", payer: "0.0.7777777",
+    amountTinybar: "19158557", asset: "0.0.0", what: "scan" } as Record_;
+  const msg = { type: "COST", ts: "1.0", payee: "0.0.98",
+    amountTinybar: "572667", asset: "0.0.0", what: "message" } as Record_;
 
-  // A price derived at a 90% target margin from the unbatched cost.
-  const p = priceFromCost(UNIT_COSTS.publishRecord, 19_158_557n);
-  assert.ok(p > 0n);
-  // Rate limiting: it can move at most 25% from the previous price in one step.
-  const jump = priceFromCost(100_000_000n, 1_000_000n);
-  assert.ok(jump <= 1_250_000n, `moved to ${jump} in one step`);
-  const drop = priceFromCost(1n, 100_000_000n);
-  assert.ok(drop >= 75_000_000n, `dropped to ${drop} in one step`);
-  // And it is clamped either way.
-  assert.ok(priceFromCost(1n, 1_000_000n) >= 1_000_000n, "never below the floor price");
-  assert.throws(() => priceFromCost(1n, 1n, { targetMargin: 1 }), /between 0 and 1/);
+  const topic = (n: number) => reduceBooks(
+    [...Array.from({ length: n }, (_, i) => stamp({ ...call, payer: `0.0.777${i}` } as Record_, i + 1)),
+     ...Array.from({ length: n }, (_, i) => stamp(msg, n + i + 1))], SELF);
+
+  for (const n of [1, 5, 10, 100]) {
+    const b = topic(n);
+    assert.equal(b.revenueEntries, n, `${n} revenue records must count as ${n}`);
+    assert.equal(b.costEntries, n);
+    assert.equal(measuredUnitCost(b).samples, n, "samples is the number of paid calls");
+  }
+
+  // Below the threshold it falls back and says so; above it, it measures.
+  assert.equal(measuredUnitCost(topic(4)).fallback, true);
+  const m = measuredUnitCost(topic(10));
+  assert.equal(m.fallback, false, "with ten calls it measures rather than guessing");
+  assert.equal(m.unitTinybar, 572_667n, "ten messages over ten calls is one message each");
+
+  // And it tracks a cost that actually differs from the constant.
+  const dearer = reduceBooks(
+    [...Array.from({ length: 10 }, (_, i) => stamp({ ...call, payer: `0.0.8${i}` } as Record_, i + 1)),
+     stamp({ ...msg, amountTinybar: "10000000" } as Record_, 99)], SELF);
+  assert.equal(measuredUnitCost(dearer).unitTinybar, 1_000_000n, "10,000,000 over 10 calls");
+});
+
+test("cost-plus is a floor; it never drags the market price down", () => {
+  // The bug this guards: cost-plus was used AS the price, and walked $0.01
+  // (19,158,557 tinybar) down to 5,726,670 — $0.003 — over five evaluations,
+  // throwing away the pricing rationale to chase a cost that was never the
+  // constraint.
+  const market = 19_158_557n;
+  const floor = costPlusFloor(UNIT_COSTS.publishRecord);
+  assert.equal(floor, 5_726_670n, "a 90% margin on one unbatched message");
+  assert.ok(market > floor, "the market price already clears it");
+
+  // Repeated evaluation must not move it at all.
+  let p = market;
+  for (let i = 0; i < 10; i++) p = priceFor({ marketTinybar: market, unitTinybar: UNIT_COSTS.publishRecord, previousTinybar: p }).priceTinybar;
+  assert.equal(p, market, "ten evaluations later it is still the market price");
+  assert.match(priceFor({ marketTinybar: market, unitTinybar: UNIT_COSTS.publishRecord }).reason, /clears the cost-plus floor/);
+
+  // But if cost rose above the floor, the price must rise — upwards only, and
+  // rate-limited, because an unbounded jump on one reading is worse than a
+  // fixed price.
+  const dear = priceFor({ marketTinybar: market, unitTinybar: 500_000_000n, previousTinybar: market });
+  assert.ok(dear.priceTinybar > market, "a cost above the market price moves it up");
+  assert.ok(dear.priceTinybar <= market + market / 4n, `moved to ${dear.priceTinybar} in one step`);
+  assert.match(dear.reason, /moving up/);
+
+  assert.throws(() => costPlusFloor(1n, 1), /between 0 and 1/);
+  assert.throws(() => costPlusFloor(1n, 0), /between 0 and 1/);
+});
+
+test("the batched floor is far under the market price, which is the whole margin", () => {
+  const batched = costPerFinding(100);
+  assert.equal(batched, 5726n);
+  assert.equal(costPlusFloor(batched), 57_260n, "a 90% margin on a batched finding");
+  assert.ok(19_158_557n / costPlusFloor(batched) >= 334n,
+    "the market price is over 300x the batched cost-plus floor");
 });
