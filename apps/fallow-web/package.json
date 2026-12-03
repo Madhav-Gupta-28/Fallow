@@ -1,0 +1,23 @@
+{
+  "name": "@fallow/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The page a stranger uses with no wallet. Paste a Hedera id, see what it is losing.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@fallow/core": "workspace:*",
+    "@fallow/mirror": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

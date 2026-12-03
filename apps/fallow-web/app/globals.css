@@ -1,0 +1,308 @@
+/* Fallow. Paper and ink, with the ochre of ground left uncultivated. */
+
+:root {
+  --paper:      #faf8f3;
+  --paper-2:    #f2efe6;
+  --rule:       #ddd8c9;
+  --rule-soft:  #e8e4d8;
+  --ink:        #1a1813;
+  --ink-2:      #55503f;
+  --ink-3:      #857e68;
+  --ochre:      #8a6520;
+  --ochre-weak: #f0e6cf;
+  --red:        #8c2f22;
+  --red-weak:   #f5e3e0;
+  --green:      #2f5d3a;
+
+  --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:      #13120e;
+    --paper-2:    #1c1a15;
+    --rule:       #302c23;
+    --rule-soft:  #262319;
+    --ink:        #ece8dc;
+    --ink-2:      #b3ab95;
+    --ink-3:      #837c69;
+    --ochre:      #cfa553;
+    --ochre-weak: #2a2316;
+    --red:        #d98070;
+    --red-weak:   #2c1a17;
+    --green:      #8bc49a;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper:      #13120e;
+  --paper-2:    #1c1a15;
+  --rule:       #302c23;
+  --rule-soft:  #262319;
+  --ink:        #ece8dc;
+  --ink-2:      #b3ab95;
+  --ink-3:      #837c69;
+  --ochre:      #cfa553;
+  --ochre-weak: #2a2316;
+  --red:        #d98070;
+  --red-weak:   #2c1a17;
+  --green:      #8bc49a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 50rem;
+  margin: 0 auto;
+  padding-left: max(20px, env(safe-area-inset-left, 0px));
+  padding-right: max(20px, env(safe-area-inset-right, 0px));
+}
+
+/* ---------------------------------------------------------------- masthead */
+
+.masthead {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 1.4rem 1.2rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+.mark {
+  font-family: var(--serif);
+  font-size: 2rem;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--ink);
+  text-decoration: none;
+}
+.mark span { color: var(--ochre); }
+.masthead p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  min-width: 0;
+}
+
+/* -------------------------------------------------------------------- form */
+
+.lede {
+  font-family: var(--serif);
+  font-size: clamp(1.7rem, 5.2vw, 2.5rem);
+  line-height: 1.18;
+  text-wrap: balance;
+  margin: 2.6rem 0 0.9rem;
+  letter-spacing: -0.012em;
+}
+.sub { margin: 0 0 2rem; color: var(--ink-2); max-width: 36rem; }
+
+form.ask { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+form.ask input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+form.ask input:focus-visible { outline: 2px solid var(--ochre); outline-offset: 1px; }
+form.ask button {
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 500;
+  padding: 0.8rem 1.4rem;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+form.ask button:hover { background: var(--ochre); border-color: var(--ochre); color: #fff; }
+
+.egs { margin: 0.9rem 0 0; font-size: 0.85rem; color: var(--ink-3); }
+.egs a { color: var(--ink-2); font-family: var(--mono); text-decoration: none; border-bottom: 1px solid var(--rule); }
+.egs a:hover { color: var(--ochre); border-color: var(--ochre); }
+
+/* ---------------------------------------------------------------- headline */
+
+.headline {
+  margin: 2.2rem 0 0;
+  padding: 1.5rem 0 1.4rem;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.headline .label {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 0.5rem;
+}
+.figure {
+  font-family: var(--serif);
+  font-size: clamp(2.6rem, 11vw, 4.4rem);
+  line-height: 1;
+  letter-spacing: -0.025em;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.figure.nil { color: var(--green); font-size: clamp(1.8rem, 6vw, 2.6rem); }
+.figure-sub { font-family: var(--mono); font-size: 0.92rem; color: var(--ink-2); margin: 0.6rem 0 0; }
+.oneoff { font-family: var(--mono); font-size: 0.92rem; color: var(--ink-2); margin: 0.35rem 0 0; }
+
+/* ------------------------------------------------------------------- cards */
+
+.cards { margin: 0; padding: 0; list-style: none; }
+.card {
+  border-bottom: 1px solid var(--rule);
+  padding: 1.6rem 0;
+}
+.card-head { display: flex; gap: 0.7rem; align-items: baseline; flex-wrap: wrap; }
+.chip {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.45rem;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+.chip.costed { background: var(--red-weak); color: var(--red); }
+.chip.flagged { background: var(--ochre-weak); color: var(--ochre); }
+.chip.info { background: var(--paper-2); color: var(--ink-3); }
+.card h3 {
+  font-family: var(--sans);
+  font-size: 1.08rem;
+  font-weight: 600;
+  margin: 0;
+  flex: 1 1 14rem;
+  min-width: 0;
+  line-height: 1.35;
+}
+.cost {
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  color: var(--red);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.card p { margin: 0.7rem 0 0; color: var(--ink-2); }
+.why {
+  margin: 0.7rem 0 0;
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--rule);
+  font-size: 0.9rem;
+  color: var(--ink-3);
+}
+
+/* ---------------------------------------------------------------- evidence */
+
+details.ev { margin-top: 0.9rem; }
+details.ev summary {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-transform: uppercase;
+}
+details.ev summary:hover { color: var(--ochre); }
+.ev-wrap { overflow-x: auto; margin-top: 0.7rem; }
+table.ev {
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  width: 100%;
+  min-width: 30rem;
+}
+table.ev th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--rule);
+  padding: 0.3rem 0.8rem 0.3rem 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.68rem;
+}
+table.ev td {
+  padding: 0.35rem 0.8rem 0.35rem 0;
+  border-bottom: 1px solid var(--rule-soft);
+  color: var(--ink-2);
+  vertical-align: top;
+  word-break: break-word;
+}
+table.ev td.v { color: var(--ink); }
+
+.remedy {
+  margin-top: 0.9rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+.remedy b { color: var(--ink-2); font-weight: 500; }
+
+/* -------------------------------------------------------------- provenance */
+
+.prov {
+  margin: 2rem 0 3rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: var(--ink-3);
+  line-height: 1.8;
+}
+.prov dl { display: grid; grid-template-columns: auto 1fr; gap: 0 1.1rem; margin: 0; }
+.prov dt { color: var(--ink-3); }
+.prov dd { margin: 0; color: var(--ink-2); word-break: break-word; }
+.prov a { color: var(--ink-2); }
+
+.note {
+  margin: 2rem 0;
+  padding: 1rem 1.1rem;
+  background: var(--paper-2);
+  border-left: 2px solid var(--ochre);
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.note b { color: var(--ink); }
+
+.err {
+  margin: 2.4rem 0;
+  padding: 1.1rem 1.2rem;
+  background: var(--red-weak);
+  border-left: 2px solid var(--red);
+  color: var(--ink);
+}
+.err p { margin: 0.4rem 0 0; color: var(--ink-2); font-size: 0.93rem; }
+.err strong { font-family: var(--mono); font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--red); }
+
+footer.foot {
+  border-top: 1px solid var(--rule);
+  padding-block: 1.4rem 2.6rem;
+  font-size: 0.82rem;
+  color: var(--ink-3);
+}
+footer.foot a { color: var(--ink-2); }

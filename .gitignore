@@ -10,3 +10,6 @@ out/
 coverage/
 *.tsbuildinfo
 .pnpm-store/
+next-env.d.ts
+.vercel
+.turbo/
