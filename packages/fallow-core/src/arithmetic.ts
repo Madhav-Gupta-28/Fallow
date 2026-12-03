@@ -33,9 +33,11 @@ export function consensusSeconds(ts: string): number {
  */
 export function rewardCap(net: NetworkSnapshot): number {
   if (net.nodes.length === 0) throw new TruncatedNodeList(0, net.nodePages);
-  if (net.nodes.length <= 25 && net.nodePages <= 1) {
-    throw new TruncatedNodeList(net.nodes.length, net.nodePages);
-  }
+  // Use the fact, not a proxy. This used to throw whenever the list was 25 or
+  // fewer nodes on one page, which is exactly what a COMPLETE testnet list
+  // looks like — 7 nodes, one page — so Fallow could not scan testnet at all.
+  // `paginate` already reports whether a next link went unfollowed.
+  if (net.nodesTruncated) throw new TruncatedNodeList(net.nodes.length, net.nodePages);
   return Math.max(...net.nodes.map((n) => n.reward_rate_start));
 }
 

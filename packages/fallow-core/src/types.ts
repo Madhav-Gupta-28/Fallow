@@ -194,8 +194,18 @@ export type Snapshot = {
 
 export type NetworkSnapshot = {
   readonly nodes: readonly NodeRecord[];
-  /** Pages followed. The list paginates at 25 and there are 31 nodes. */
+  /** Pages followed. The list paginates at 25 and there are 31 nodes on mainnet. */
   readonly nodePages: number;
+  /**
+   * Whether a `links.next` remained unfollowed when the page bound was hit.
+   *
+   * This is the FACT about truncation, and `paginate` already computes it.
+   * `rewardCap` used to infer truncation from the node count and page count
+   * instead — a proxy that is wrong on any network with fewer than 26 nodes.
+   * Testnet has 7 nodes on one page, which is the complete list, and the proxy
+   * made it unscannable. See section 16 item 41.
+   */
+  readonly nodesTruncated: boolean;
   readonly usdPerHbar: number;
   readonly rateTimestamp: string;
 };

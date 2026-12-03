@@ -41,6 +41,9 @@ export function networkFixture(name = "network"): NetworkSnapshot {
   return {
     nodes: raw.nodes,
     nodePages: raw.node_pages,
+    // Recorded fixtures state it; the truncated fixture is the one that was
+    // captured with a next link still outstanding.
+    nodesTruncated: raw.nodes_truncated === true,
     usdPerHbar: cur ? cur.cent_equivalent / cur.hbar_equivalent / 100 : 0.048099,
     rateTimestamp: raw.exchangerate?.timestamp ?? "0",
   };

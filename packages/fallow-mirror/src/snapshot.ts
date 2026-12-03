@@ -61,6 +61,8 @@ export async function networkFromChain(mc: MirrorClient): Promise<NetworkSnapsho
   return {
     nodes: nodes.items,
     nodePages: nodes.pages,
+    // The fact, carried through rather than re-guessed downstream.
+    nodesTruncated: nodes.truncated,
     usdPerHbar,
     rateTimestamp: rate?.timestamp ?? "0",
   };

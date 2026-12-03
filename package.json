@@ -10,7 +10,17 @@
   "scripts": {
     "test": "node --test \"packages/*/src/*.test.ts\"",
     "verify": "python3 -I verify/verify_fast.py",
-    "verify:slow": "python3 -I verify/verify_slow.py"
+    "verify:slow": "python3 -I verify/verify_slow.py",
+    "agent": "node --env-file=.env.local scripts/agent.ts",
+    "buy": "node --env-file=.env.local scripts/buy.ts"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@fallow/agent": "workspace:*",
+    "@fallow/core": "workspace:*",
+    "@fallow/mirror": "workspace:*",
+    "@fallow/tx": "workspace:*",
+    "@fallow/x402": "workspace:*",
+    "@x402/core": "2.33.0"
+  }
 }

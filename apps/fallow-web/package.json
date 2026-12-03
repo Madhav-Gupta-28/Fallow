@@ -14,7 +14,9 @@
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@fallow/agent": "workspace:*"
+    "@fallow/agent": "workspace:*",
+    "@fallow/x402": "workspace:*",
+    "@x402/core": "2.33.0"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
