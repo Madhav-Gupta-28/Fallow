@@ -50,7 +50,7 @@ if (wantAsset === "hbar") {
   // ARRAY of entries, not a per-network map, and a cast hid that mistake until
   // it threw at runtime. A buyer who wants HBAR disables the control it trips.
   client.setSpendControls(false);
-  console.log(`paying in      HBAR (spendControls widened to allow 0.0.0)`);
+  console.log(`paying in      HBAR (spendControls off; they refuse any non-default asset)`);
 } else {
   console.log(`paying in      the default asset (USDC), stock spendControls`);
 }

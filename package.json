@@ -12,7 +12,8 @@
     "verify": "python3 -I verify/verify_fast.py",
     "verify:slow": "python3 -I verify/verify_slow.py",
     "agent": "node --env-file=.env.local scripts/agent.ts",
-    "buy": "node --env-file=.env.local scripts/buy.ts"
+    "buy": "node --env-file=.env.local scripts/buy.ts",
+    "make-buyer": "node --env-file=.env.local scripts/make-buyer.ts"
   },
   "license": "MIT",
   "devDependencies": {
@@ -21,6 +22,8 @@
     "@fallow/mirror": "workspace:*",
     "@fallow/tx": "workspace:*",
     "@fallow/x402": "workspace:*",
-    "@x402/core": "2.33.0"
+    "@x402/core": "2.33.0",
+    "@hiero-ledger/sdk": "2.90.1",
+    "@x402/hedera": "2.33.0"
   }
 }
