@@ -203,3 +203,108 @@ export async function reconcileCosts(
 }
 
 export { blueprintDigest };
+
+export type RevenueLine = {
+  /** The account whose debit matches our credit. The real customer. */
+  readonly payer: string;
+  readonly amountTinybar: bigint;
+  readonly transactionId: string;
+  readonly consensusTimestamp: string;
+  /** False when the payer is one of ours, so it is not a counterparty. */
+  readonly external: boolean;
+};
+
+export type RevenueReconciliation = {
+  readonly received: readonly RevenueLine[];
+  readonly receivedTinybar: bigint;
+  readonly externalTinybar: bigint;
+  readonly bookedTinybar: bigint;
+  readonly unbookedTinybar: bigint;
+  readonly truncated: boolean;
+};
+
+/**
+ * Reconcile revenue against the chain, the same way costs are.
+ *
+ * This removes the need for the deployed resource server to hold a key at all.
+ * An x402 payment lands as an ordinary HBAR credit, so the agent's income is
+ * readable from the mirror node by anyone — and derived income is worth more
+ * than recorded income, because the party doing the recording is the party
+ * being judged.
+ *
+ * Identifying the payer needs care. The transaction id's payer is the
+ * **facilitator**, because the facilitator pays the Hedera fee; on a settled
+ * payment the transfer list reads
+ *
+ * ```
+ * 0.0.11719233  -19,158,557   <- the buyer
+ * 0.0.7162784      -404,947   <- the facilitator's fee
+ * 0.0.802          +404,947   <- the fee's recipient
+ * 0.0.10367270  +19,158,557   <- us
+ * ```
+ *
+ * so the customer is the account whose debit **exactly matches** our credit,
+ * not the one named in the transaction id. Attributing revenue to the
+ * facilitator would make a payment from one of our own accounts look external,
+ * which is the one figure in the books that must never be flattering by
+ * accident.
+ */
+export async function reconcileRevenue(
+  mirror: MirrorClient,
+  agentAccount: string,
+  books: Books,
+  self: ReadonlySet<string>,
+  maxPages = 10,
+): Promise<RevenueReconciliation> {
+  const { items, truncated } = await mirror.paginate<{
+    transaction_id?: string;
+    consensus_timestamp?: string;
+    result?: string;
+    nonce?: number;
+    transfers?: { account?: string; amount?: number | string }[];
+  }>(
+    `/transactions?account.id=${agentAccount}&limit=100&order=desc&transactiontype=cryptotransfer`,
+    "transactions",
+    maxPages,
+  );
+
+  const received: RevenueLine[] = [];
+  for (const t of items) {
+    if (t.result !== "SUCCESS") continue;
+    if (Number(t.nonce ?? 0) !== 0) continue;
+    const transfers = t.transfers ?? [];
+    const credit = transfers
+      .filter((x) => x.account === agentAccount)
+      .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
+    if (credit <= 0n) continue;
+
+    // The payer is whoever is debited exactly what we were credited.
+    const payer = transfers.find(
+      (x) => x.account !== agentAccount && tinybar(x.amount ?? 0) === -credit,
+    )?.account;
+    if (!payer) continue;
+
+    received.push({
+      payer,
+      amountTinybar: credit,
+      transactionId: t.transaction_id ?? "",
+      consensusTimestamp: t.consensus_timestamp ?? "",
+      external: !self.has(payer),
+    });
+  }
+
+  const receivedTinybar = received.reduce((a, r) => a + r.amountTinybar, 0n);
+  const externalTinybar = received
+    .filter((r) => r.external)
+    .reduce((a, r) => a + r.amountTinybar, 0n);
+  const booked = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
+
+  return {
+    received,
+    receivedTinybar,
+    externalTinybar,
+    bookedTinybar: booked,
+    unbookedTinybar: receivedTinybar > booked ? receivedTinybar - booked : 0n,
+    truncated,
+  };
+}

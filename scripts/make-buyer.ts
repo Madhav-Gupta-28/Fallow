@@ -19,8 +19,11 @@ import {
 import { appendFileSync, readFileSync } from "node:fs";
 
 const network = process.env["HEDERA_NETWORK"] ?? "testnet";
-if (network !== "testnet") {
-  throw new Error(`refusing to create an account on ${network}; this is a testnet fixture`);
+if (network !== "testnet" && process.env["FALLOW_ALLOW_MAINNET_FIXTURE"] !== "yes") {
+  throw new Error(
+    `refusing to create an account on ${network}. This spends real HBAR on a fixture, so it ` +
+    "needs FALLOW_ALLOW_MAINNET_FIXTURE=yes to be a decision rather than a default.",
+  );
 }
 const payerId = process.env["FALLOW_AGENT_ACCOUNT"];
 const payerKeyRaw = process.env["FALLOW_AGENT_KEY"];
@@ -37,7 +40,13 @@ const payerKey = hex.toLowerCase().startsWith("302")
   ? PrivateKey.fromStringDer(hex)
   : PrivateKey.fromStringECDSA(hex);
 
-const client = Client.forTestnet();
+// Pick the network from the environment. This was hardcoded to testnet when
+// the script was a testnet-only fixture, and the guard above was the only
+// thing hiding it: the first mainnet run submitted a mainnet account's
+// transaction to testnet nodes and failed with PAYER_ACCOUNT_NOT_FOUND, which
+// reads like a missing account rather than a client pointed at the wrong
+// network.
+const client = network === "mainnet" ? Client.forMainnet() : Client.forTestnet();
 client.setOperator(AccountId.fromString(payerId), payerKey);
 client.setDefaultMaxTransactionFee(new Hbar(2));
 

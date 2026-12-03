@@ -6,7 +6,7 @@
  * history, or in a process listing.
  */
 import { AgentSigner } from "@fallow/agent/signer";
-import { Publisher, reconcileCosts } from "@fallow/agent/publish";
+import { Publisher, reconcileCosts, reconcileRevenue } from "@fallow/agent/publish";
 import {
   blueprintDigest, decideSpend, reduceBooks, replayTopic, sustainability,
   orderingProblems, measuredUnitCost, type Record_,
@@ -243,6 +243,45 @@ async function bookCosts() {
   }
 }
 
+/**
+ * Book revenue the chain shows but the books have not recorded.
+ *
+ * Lets the deployed resource server hold no key: a settled payment is an
+ * ordinary HBAR credit, so the income is readable by anyone and is booked from
+ * here rather than written by the server that was paid.
+ */
+async function bookRevenue() {
+  const signer = AgentSigner.fromEnv();
+  try {
+    const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
+    const replay = await replayTopic(mc, requireTopic());
+    const books = reduceBooks(replay.records, SELF, replay.unreadable.length);
+    const rec = await reconcileRevenue(mc, signer.accountId.toString(), books, SELF);
+    console.log(`credits on chain ${rec.receivedTinybar} tinybar over ${rec.received.length} payment(s)${rec.truncated ? " (floor)" : ""}`);
+    console.log(`of which external ${rec.externalTinybar} tinybar`);
+    console.log(`booked in REVENUE ${rec.bookedTinybar} tinybar`);
+    console.log(`unbooked          ${rec.unbookedTinybar} tinybar`);
+    for (const r of rec.received) {
+      console.log(`  ${r.external ? "EXTERNAL" : "ours    "} ${r.payer.padEnd(14)} ${r.amountTinybar} tinybar  ${r.transactionId}`);
+    }
+    if (rec.unbookedTinybar === 0n) { console.log("nothing to book"); return; }
+    for (const r of rec.received) {
+      const already = rec.bookedTinybar > 0n;
+      if (already) break;
+      const record: Record_ = {
+        type: "REVENUE", ts: String(Math.floor(Date.now() / 1000)), payer: r.payer,
+        amountTinybar: r.amountTinybar.toString(), asset: "0.0.0",
+        what: `paid scan, settled ${r.transactionId}`,
+      };
+      const out = await pub.publish(record, { paid: true });
+      if (!out.published) { console.log(`NOT published: ${out.decision.reason}`); return; }
+      console.log(`booked           ${r.payer} at sequence ${out.result.sequenceNumber}`);
+    }
+  } finally {
+    signer.close();
+  }
+}
+
 /** Replay the topic and print the books, exactly as /books does. */
 async function books() {
   const topic = requireTopic();
@@ -268,7 +307,7 @@ async function books() {
 const commands: Record<string, () => Promise<void>> = {
   status, "create-topic": createTopic, stake,
   "publish-findings": publishFindings, "publish-finding": publishFinding,
-  "book-costs": bookCosts, books,
+  "book-costs": bookCosts, "book-revenue": bookRevenue, books,
 };
 const run = commands[cmd];
 if (!run) {
