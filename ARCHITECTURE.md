@@ -94,7 +94,7 @@ an edge case. All three are reproduced in full in [§3](#3-verified-chain-facts)
 | Accounts ≥100,000 HBAR staked to a node **not in the address book** | **578 accounts, 318,561,493 HBAR ($15.3M)** |
 | Of those, on a node that **provably accrues zero** (nodes 2, 8, 23) | **160 accounts, 87,328,965 HBAR ($4.2M)** |
 | Accounts ≥100,000 HBAR unstaked and *not* declining rewards | **10,206 accounts, $1,621,957,674 — forgoing $29,399,443/yr** |
-| `CRYPTOUPDATEACCOUNT` transactions **network-wide, per day** | **151** |
+| `CRYPTOUPDATEACCOUNT` **initiated by a user**, network-wide, per day | **115** (of 171 total; 56 are child transactions) |
 
 That last row is the one that makes this a business rather than an observation. There
 are ten thousand accounts in a correctable state and one hundred and fifty-one account
@@ -622,13 +622,28 @@ nothing, which is a finding in the opposite direction and is reported as informa
 GET /accounts/{id}/allowances/crypto     HBAR spending approvals granted to others
 GET /accounts/{id}/allowances/tokens     fungible token approvals
 GET /accounts/{id}/allowances/nfts       NFT approvals, including approvedForAll
-GET /accounts/{id}/tokens                associated tokens + balances
+GET /accounts/{id}/tokens                the ASSOCIATION only: token_id, balance,
+                                         decimals, freeze_status, kyc_status
+GET /tokens/{id}                         the token's own properties: symbol, name,
+                                         custom_fees, freeze_key, wipe_key
 GET /accounts/{id}/nfts                  held NFTs
 GET /accounts/{id}/rewards               realised staking reward payouts
 GET /contracts/{id}                      runtime_bytecode (41,000 chars for the pool), admin_key
 GET /contracts/{id}/state                contract storage slots
 GET /contracts/{id}/results              recent executions
 ```
+
+**The association endpoint does not carry the token's properties, and this cost a finding.**
+`GET /accounts/{id}/tokens` returns seven fields and none of them is `symbol`,
+`custom_fees`, `freeze_key` or `wipe_key`. Measured against
+`/accounts/0.0.1268012/tokens?limit=3` on 2026-12-03: the response is
+`{automatic_association, balance, created_timestamp, decimals, token_id, freeze_status,
+kyc_status}`. Feeding that straight into the catalogue makes `holds-taxed-token` and
+`holds-freezable-token` **unreachable** — the scan silently says nothing about a token
+that charges a fee on every transfer. Each held token therefore costs one further
+`GET /tokens/{id}`, capped at ten per scan, and the scan reports how many of the
+holder's tokens it actually checked rather than implying it checked them all. See
+correction 23 in [§16](#16-corrections).
 
 An outstanding allowance is the one way a user's funds can leave without a fresh
 signature from them, which makes `allowances/*` the "insecure contract you have put money
@@ -669,7 +684,7 @@ GET /api/v1/transactions?limit=100&order=desc&transactiontype=<type>
 
 | Transaction | median `charged_tx_fee` | in HBAR | in USD | network-wide/day | success |
 | --- | --- | --- | --- | --- | --- |
-| `CRYPTOUPDATEACCOUNT` — **the fix** | 440,572 tinybar | 0.00441 | **$0.00021** | **151** | 100/100 |
+| `CRYPTOUPDATEACCOUNT` — **the fix** | 440,572 tinybar | 0.00441 | **$0.00021** | **115** | 100/100 |
 | `CONSENSUSSUBMITMESSAGE` — the receipt | 572,667 | 0.00573 | $0.00028 | 35,640 | 100/100 |
 | `CONSENSUSCREATETOPIC` — once, at setup | 37,711,655 | 0.37712 | $0.01816 | 14 | 98/100 |
 | `SCHEDULECREATE` | 19,257,926 | 0.19258 | $0.00927 | 8 | 99/100 |
@@ -749,20 +764,41 @@ server.register("hedera:*", new ExactHederaScheme({
 }));
 ```
 
-Four traps taken from the export list and README, each of which would otherwise be found
+Five traps, taken from the export list, the README and — for the last two, which the
+first three readings missed — from running the installed package, each of which would otherwise be found
 at demo time:
 
 1. **Only `exact` exists for Hedera.** There is no `upto` and no `batch-settlement`, so
    Fallow cannot meter a partial call. Price per call, flat.
-2. **Alias handling defaults to `reject`.** HIP-32 alias accounts are common on Hedera, so
-   an agent paying from an alias account is refused unless the policy is set to `allow`.
-   This is a deliberate decision in [§6.3](#63-the-payment-surface), not a default to
-   inherit blindly.
+2. **Alias handling defaults to `reject`, and it is not about the payer.** Read from the
+   facilitator source rather than the export list: `const aliasPolicy = config.aliasPolicy ??
+   "reject"`, and the only thing it governs is `requirements.payTo` — the account being paid,
+   which is **Fallow's own**. `validatePayToPolicy` refuses a `payTo` that is not a plain
+   `0.0.N`, or that resolves to an alias, because paying into an alias the facilitator cannot
+   resolve can lose the money. The payer's alias is a different path entirely
+   (`resolveEvmAddress` on the payer, failing with `ErrAddressResolutionFailed` only when the
+   payer has no EVM address at all). Two consequences, both the opposite of what was planned
+   here: Fallow's `payTo` is a plain account id so the **default already passes**, and setting
+   `allow` would *disable* a check that exists to protect Fallow's own revenue. It is also a
+   **facilitator** option, not a resource-server one, so a Fallow running on somebody else's
+   facilitator does not get to choose it. See correction 29 in [§16](#16-corrections).
 3. **`ErrCustomFeeAsset` exists, and the type `HederaTokenCustomFees` with it.** A token
    that charges a custom fee on transfer cannot be used cleanly as the payment asset —
    which is the same defect Fallow sells findings about ([§3.8](#38-token-nft-and-exposure-findings)).
-   Fallow prices in **HBAR (`0.0.0`)** to sidestep it entirely.
-4. **`@x402/core` 2.33.0 was published 2026-12-01.** A two-day-old minor version across a
+   Fallow prices in **HBAR (`0.0.0`)** to sidestep it entirely — which x402 will not do from
+   a Money string. See trap 4.
+4. **A Money-string price on Hedera is a USDC price.** `new ExactHederaScheme().parsePrice(
+   "$0.01", "hedera:mainnet")` returns `{amount: "10000", asset: "0.0.456858"}` — USDC at six
+   decimals — because `getDefaultAsset("hedera:mainnet")` is USDC. Worse, it cannot be
+   configured away: `defaultMoneyConversion` throws `Default Hedera asset must be an HTS
+   fungible token ID` for `0.0.0`, so there is **no setting that makes `"$0.01"` mean HBAR**.
+   The only route to being paid in HBAR is to pass an `AssetAmount` —
+   `{amount: "<tinybar>", asset: "0.0.0"}` — which `parsePrice` validates and returns
+   untouched. So the USD-to-tinybar conversion is Fallow's own, in `@fallow/x402`, at the
+   rate it already reads from `/network/exchangerate`. Each of these four behaviours was run
+   against the installed package, not read; all four are asserted in
+   `packages/fallow-x402/src/x402.test.ts`.
+5. **`@x402/core` 2.33.0 was published 2026-12-01.** A two-day-old minor version across a
    36-release history is an unstable API surface. Pin the exact version in `package.json`
    with no caret ([§13](#13-build-order)).
 
@@ -1026,7 +1062,8 @@ timestamp it was read at — and returns findings. Three consequences:
 ```
 1. id arrives, normalised against HEDERA_ENTITY_ID_REGEX or an EVM 0x address
 2. fallow-mirror.detect(id)      -> 1 request for a contract, 4 for an account (§5.3)
-3. fallow-mirror.snapshot(kind)  -> 5 further requests for an account, in parallel
+3. fallow-mirror.snapshot(kind)  -> 6 further requests for an account, in parallel
+                                    plus 1 per held token, capped at 10  (3.8)
 4. fallow-mirror also fetches /network/nodes (cached 60s) and
                               /network/exchangerate (cached 60s)
 5. fallow-core.scan(kind, snapshot)  -> Finding[]        (pure, ~1ms)
@@ -1035,9 +1072,19 @@ timestamp it was read at — and returns findings. Three consequences:
 8. the Blueprint is returned
 ```
 
-**12 requests cold, 9 warm** ([§3.2](#32-the-mirror-node-is-free-and-unmetered-and-this-is-how-fast-it-actually-is)),
-against an endpoint measured at ~9 requests/second sustained, so a scan is sub-second
-either way.
+**13 requests cold, 10 warm for an account holding no tokens**, plus one per held token
+up to ten ([§3.2](#32-the-mirror-node-is-free-and-unmetered-and-this-is-how-fast-it-actually-is)),
+against an endpoint measured at ~9 requests/second sustained. Measured end to end against
+mainnet on 2026-12-03: 10 requests and 2.50s for `0.0.8428337`, 11 and 2.33s for
+`0.0.640701`, 12 and 1.12s for the contract `0.0.3964804` whose two held tokens are read
+in full.
+
+The detector's fourth probe is `GET /accounts/{id}`, and the snapshot reads that endpoint
+again rather than reusing the probe's body. That is one avoidable request, kept on purpose:
+threading a response body out of the detector would couple what an id *is* to what the
+scanner then *reads*, and the budget is 13 free GETs either way. The earlier figure of 12
+assumed the reuse that the code does not do — correction 24 in
+[§16](#16-corrections).
 
 ### 4.4 Data flow of one fix, and one receipt
 
@@ -1204,8 +1251,8 @@ remedy. `R` is `reward_rate_start` of the node, `CAP` is the maximum
 | `crypto-allowance-open` | **flagged** | `/allowances/crypto` non-empty | — (the spender's intent is unknowable) | `AccountAllowanceApproveTransaction` with amount 0 |
 | `token-allowance-open` | **flagged** | `/allowances/tokens` non-empty | — | same, per token |
 | `nft-approved-for-all` | **flagged** | `/allowances/nfts` has `approved_for_all: true` | — | `AccountAllowanceDeleteTransaction` |
-| `holds-freezable-token` | info | any associated token has `freeze_key` or `wipe_key` | — | none; disclosure only |
-| `holds-taxed-token` | info | any associated token has `fractional_fees` **or** `fixed_fees` | — | none; disclosure only |
+| `holds-freezable-token` | info | any held token has `freeze_key` or `wipe_key`, read from `/tokens/{id}` | — | none; disclosure only |
+| `holds-taxed-token` | info | any held token has `fractional_fees` **or** `fixed_fees`, read from `/tokens/{id}` | — | none; disclosure only |
 
 #### Fungible token findings (`type == FUNGIBLE_COMMON`)
 
@@ -1217,7 +1264,15 @@ remedy. `R` is `reward_rate_start` of the node, `CAP` is the maximum
 | `can-freeze` | **flagged** | `freeze_key != null` | none |
 | `can-wipe` | **flagged** | `wipe_key != null` | none |
 | `can-pause` | **flagged** | `pause_key != null` | none |
+| `token-reconfigurable` | **flagged** | `admin_key != null` | none; **added after the fact** — see below |
 | `supply-unbounded` | **flagged** | `supply_key != null` and `supply_type == INFINITE` | none |
+
+`token-reconfigurable` was **not** in this table when it was first written, and the NFT
+table below did have `collection-reconfigurable` for the identical field. That asymmetry was
+an oversight rather than a decision: an admin key lets an issuer add a power the token does
+not have today, so a fungible holder was being told less than an NFT holder about the same
+risk. USDC is the case that exposed it — `admin_key` set, `wipe_key` absent, and the first
+can produce the second.
 
 #### NFT collection findings (`type == NON_FUNGIBLE_UNIQUE`)
 
@@ -1326,6 +1381,28 @@ The income statement is therefore not a document Fallow writes. It is a reductio
 `REVENUE` and `COST` records, computable by anyone from the topic alone — which is exactly
 what *"revenue and cost ledger viewable on HashScan"* asks for.
 
+Two decisions the format forced, both settled when it was implemented:
+
+**A field containing a `|` is refused at write time, never escaped.** `what_was_sold` and
+`what_it_bought` are free text, and a pipe inside one of them would shift every field after
+it, so the line would decode *successfully* into a different record. That is worse than
+failing, because nothing downstream can tell. Escaping was rejected because the reason for
+a pipe-delimited line is that a human can read it on HashScan, and an escaped line is not
+readable by eye. Encoding therefore throws on a separator, a newline or an empty field, and
+a test asserts each case.
+
+**The topic has no submit key, so anybody can append to it.** That is deliberate — a submit
+key would make the record Fallow's private log rather than a public one — and it means the
+replay must expect messages it cannot read. It counts them and reports the count in the
+books rather than dropping them, because silently discarding what we cannot parse would let
+a stranger's message quietly change our own totals. What it will not do is let a foreign
+message *contribute* to revenue: a record only counts if this codec can read every field of
+it.
+
+**An amount that will not parse is an error, not a zero.** A silent zero understates a cost
+and so overstates the net, and that is the one direction an income statement must never err
+in.
+
 ### 6.3 The payment surface
 
 Two priced surfaces and one free one.
@@ -1333,7 +1410,7 @@ Two priced surfaces and one free one.
 | Surface | Who | Price | Mechanism |
 | --- | --- | --- | --- |
 | `fallow-web` scan | humans | **free** | none — the input side costs Fallow nothing |
-| `GET /v1/scan/{id}` | agents | **$0.01-equivalent in HBAR per call** | x402 `exact`, asset `0.0.0` |
+| `GET /v1/scan/{id}` | agents | **$0.01-equivalent in HBAR per call** | x402 `exact`, asset `0.0.0`, priced as an explicit tinybar `AssetAmount` |
 | `POST /v1/watch/{id}` | humans | flat monthly, in HBAR | x402 `exact`, asset `0.0.0` |
 
 Decisions, each with its reason:
@@ -1342,10 +1419,19 @@ Decisions, each with its reason:
   ([§3.13](#313-hedera-landmines-carried-forward-and-re-verified) item 9) and cannot carry
   a custom transfer fee, which sidesteps `ErrCustomFeeAsset` entirely
   ([§3.11](#311-x402-on-hedera-verified-from-the-package-rather-than-from-a-blog-post)).
-- **Alias policy set to `allow`, explicitly.** The package default is `reject`, and HIP-32
-  alias accounts are common, so an agent paying from one would be refused with
-  `ErrAddressResolutionFailed` and the failure would look like a Fallow bug. Overriding the
-  default is a deliberate choice recorded here.
+- **Alias policy left at its default, deliberately.** This reverses an earlier decision
+  here. The policy governs `payTo` — the account Fallow is paid into — and not the payer, so
+  the default `reject` already passes for Fallow's plain `0.0.N` account, while `allow` would
+  switch off a check that exists to stop Fallow quoting a receiving address the facilitator
+  cannot resolve. It is a facilitator-side option in any case
+  ([§3.11](#311-x402-on-hedera-verified-from-the-package-rather-than-from-a-blog-post) trap 2).
+- **The price is converted from USD to tinybar by Fallow, not by x402.** A Money string
+  resolves to USDC and cannot be made to mean HBAR, so `@fallow/x402` computes the tinybar
+  amount integer-first at the rate read from `/network/exchangerate` and rounds **up**, so a
+  rounding error can never underprice a call. One consequence to state plainly: the quoted
+  tinybar moves with the HBAR rate, so two `402` responses minutes apart can legitimately
+  name different amounts for the same $0.01. HBAR moved 8.5% during the first evening of this
+  build, so that is not hypothetical.
 - **$0.01 per call** matches the observed global x402 median and is 20× the nearest rival's
   0.01 HBAR (~$0.0005), justified because the response is a costed finding rather than a
   restated balance ([§3.14](#314-the-competitive-field-measured-on-chain)).
@@ -1721,13 +1807,13 @@ judge cannot reach it.
 | **0** | **Message the counterparty who is soliciting x402 services.** Before any code is polished | a reply |
 | **1** | `fallow-core`: the account finding set, `Finding` types, pricing, the control-group test | **done** — `0.0.8428337` yields `dead-node-zero`, costed at 311,366 HBAR/yr, from a fixture |
 | **1** | `fallow-tx`: `RemedySpec` to unsigned bytes, plus the one-field invariant | **done** — decoded remedy asserted; 47 tests across three packages |
-| **2** | `fallow-web`: one input, the example id, the cards with their evidence. **No wallet** | a stranger can reach the finding with no connection |
-| **2** | Deploy. Live URL. | the URL answers |
-| **3** | The agent account (ECDSA, staked), the topic, `FINDING` publishing, topic replay | a judge can read the record with curl |
-| **3** | `fallow-api` + x402 `exact`, HBAR `0.0.0`, alias `allow`, price $0.01 | paid call succeeds from a second account |
+| **2** | `fallow-web`: one input, the example id, the cards with their evidence. **No wallet** | **done** — every input kind resolves live; 86 tests pass |
+| **2** | Deploy. Live URL. | **done** — https://fallow-hedera.vercel.app answers |
+| **3** | The agent account (ECDSA, staked), the topic, `FINDING` publishing, topic replay | **record format, replay and books done and tested offline**; the account and topic need a funded key |
+| **3** | `fallow-api` + x402 `exact`, HBAR `0.0.0`, price $0.01 | **pricing done and asserted against the installed package**; the paid route needs a facilitator and a funded key |
 | **4** | The receipt watcher; a real end-to-end fix on **testnet** with a `RECEIPT` | `finding_seq` ordering asserted on-chain |
 | **4** | **Mainnet**: one real paid call from an external counterparty; one own cost paid | both visible on HashScan |
-| **5** | Token, NFT and contract finding sets; WalletConnect sign flow | all four input kinds scan |
+| **5** | Token, NFT and contract finding sets; WalletConnect sign flow | **finding sets done** — all five kinds scan, 76 tests; WalletConnect outstanding |
 | **5** | `BUSINESS.md` with the price, `README.md` with the judge table | a judge can self-serve |
 | **6** | Re-measure every decaying figure (§12.5). Record the deltas | the page's numbers are from today |
 | **6** | Demo video, ≤5 min, showing earning and spending | uploaded |
@@ -1929,6 +2015,153 @@ expensive section of this document and the reason the rest of it can be trusted.
     ~$500k of dilution against $29.4M forgone. The product is about capital producing
     nothing, not about a charge. Also rejected: *Claim*, which is semantically perfect and
     is the most phished word in crypto, on a product that hands users transactions to sign.
+23. **Two findings that could never fire.** `holds-taxed-token` and `holds-freezable-token`
+    test `custom_fees`, `freeze_key` and `wipe_key` on the holder's tokens, and
+    `/accounts/{id}/tokens` returns none of those fields — it returns the association only.
+    So both were **unreachable code against live data**, and no test caught it because the
+    one fixture with a non-empty token list carries the real association shape and nothing
+    exercised either finding. Found by probing the endpoint before writing the page that
+    would have displayed the result. This is correction 14's landmine a second time: there
+    the fix was *which* fee array to read, and nobody asked whether the fee data arrived at
+    all. **Checking that a field is read correctly is not the same as checking that it is
+    present.**
+24. **A request budget that assumed a reuse the code does not do.** 12 cold / 9 warm counted
+    the detector's `GET /accounts/{id}` as doing double duty as the snapshot's account read.
+    It does not; the real figures are 13 and 10, plus one per held token. Correction 15 fixed
+    this budget once already by counting the node list's two pages — **the same figure wrong
+    twice, for two different reasons.**
+25. **The verification harness carried bugs this document had already fixed.** Three of its
+    checks encoded the superseded value rather than the corrected one: the flagship balance
+    as `1717796800000000` (correction 5's rounded figure), the node-2 total rounded up by one
+    HBAR, and — worst — the fee-charging token count computed from `fractional_fees` alone,
+    which is **correction 14 still live in the verifier** after being fixed in the catalogue.
+    A harness that re-checks a document against the chain is itself a claim about the chain,
+    and nothing was re-checking it. It now reports 74 percentage, 9 flat, 4 both and 79 in
+    total, so the arithmetic is visible rather than asserted.
+26. **Two checks that no run could pass.** `largest single message == 1024` asserted a
+    sample would reproduce a ceiling; two runs minutes apart saw 363 and 256 bytes, because
+    1024 is the SDK's chunk size and not a protocol maximum (correction 16, half-applied —
+    the prose was fixed and the check was not). And `gas price == 176 tinybar` pinned a
+    USD-denominated fee in tinybar, so an 8.5% HBAR move failed it. The invariant that
+    actually holds is the product: 163 tinybar at $0.052196 is 8.5079 cents against 176 at
+    $0.048209 being 8.4848, a 0.3% difference. **A check that fails on a correct chain is
+    worse than no check, because it trains you to ignore the output.**
+27. **A harness that only ran on the machine that wrote it.** Section H loaded a 624 KB
+    token sweep from an absolute path inside one session's scratchpad directory, so
+    `pnpm verify` crashed for anybody else — including every judge. The sweep is a recorded
+    measurement, exactly like the test fixtures, and now lives in `verify/` and resolves
+    relative to the script.
+28. **The price this document specified would have been charged in USDC.** §6.3 said "$0.01
+    in HBAR, asset `0.0.0`", and the obvious implementation — handing `"$0.01"` to
+    `ExactHederaScheme` — returns `{amount: "10000", asset: "0.0.456858"}`, because the
+    package's default asset for Hedera mainnet is USDC. Setting HBAR as the default asset
+    does not fix it; the scheme throws for `0.0.0` by design. So the stated price and the
+    stated asset were not reachable together by any configuration, and the defect would have
+    surfaced as a demo taking stablecoin — needing a token association, and carrying exactly
+    the custom-fee exposure HBAR was chosen to avoid. §3.11 had read the export list and the
+    README; it had not run `parsePrice`. **Reading a package's surface is not the same as
+    running it.**
+29. **An override this document planned would have removed a protection.** §6.3 decided to
+    set the x402 alias policy to `allow`, reasoning that an agent paying from a HIP-32 alias
+    would otherwise be refused. The policy does not govern the payer. It governs `payTo` —
+    Fallow's own receiving account — and refuses one that is not a plain `0.0.N` or that
+    resolves to an alias, so that a payment cannot be directed at an address the facilitator
+    cannot resolve. Fallow's `payTo` passes under the default; `allow` would have switched
+    the check off and weakened nothing but Fallow's own revenue. It is also a facilitator
+    option, so on a third-party facilitator it was never Fallow's to set. **A default that
+    looks like an obstacle is sometimes the thing protecting you**, and the direction a check
+    points has to be read, not assumed from its name.
+30. **Every finding on a contract claimed to be a finding on an account.** `scanAccount`
+    set `kind = "account" as const` rather than taking it from the snapshot, so a scan of
+    contract `0.0.3964804` returned a blueprint with `kind: "contract"` whose findings each
+    said `kind: "account"`. `@fallow/tx` chooses between `AccountUpdateTransaction` and
+    `ContractUpdateTransaction`, and that field is the obvious thing to choose by — so the
+    defect's natural consequence is handing a contract's owner an `AccountUpdate` that does
+    not set staking on a contract at all. Caught by writing the contract finding set and
+    asserting the label, not by the existing tests, which only ever checked that a contract
+    *produced* the staking finding. **A field that is right for the common case and constant
+    is a field that is wrong for every other case.**
+31. **A remedy that did nothing, on the one finding that is about security.** The fix for
+    `nft-approved-for-all` was built with `AccountAllowanceDeleteTransaction`
+    `.deleteAllTokenNftAllowances(new NftId(token, 0), owner)`. Decoded, those bytes delete
+    **serial "0"** of the collection — serial numbers start at 1, so an NFT that cannot
+    exist — and **the spender appears nowhere in the transaction at all**, while the summary
+    promised "Revoke 0.0.X's approval for all 0.0.Y". A holder told that a spender can move
+    every NFT they own would have signed a no-op and believed themselves safe. Revoking
+    approved-for-all is an *approve* transaction with the all-serials flag set false, i.e.
+    `AccountAllowanceApproveTransaction.deleteTokenNftAllowanceAllSerials(token, owner,
+    spender)`. Found by decoding the bytes of every remedy rather than trusting a method
+    name. **The most dangerous bug in a product that hands you something to sign is the one
+    where the signature is valid and the effect is nothing.**
+32. **A hardcoded node account list containing a node that no longer exists.** Freezing a
+    transaction needs the node accounts it may be submitted to, and `@fallow/tx` defaulted
+    to `["0.0.3", "0.0.4", "0.0.5"]`. **`0.0.5` is not a live node account.** It belonged to
+    node 2 — the dead node this entire product exists to find — so roughly one submission in
+    three of a Fallow-built transaction would have failed with `INVALID_NODE_ACCOUNT`, for
+    precisely the reason Fallow sells findings about. `nodeAccountIds` is now required with
+    no default, and `submitNodeAccounts(network)` reads them from the address book that every
+    scan already fetches. **Every chain constant in this document is dated for this reason;
+    this one lived in code, where nobody thought to date it.**
+33. **A fee median contaminated by transactions nobody initiated.** Section E of the
+    verification harness took the median `charged_tx_fee` of the most recent 100
+    `CRYPTOUPDATEACCOUNT` transactions. One account's burst of **child** transactions —
+    `nonce > 0`, whose fee the parent already paid, so `charged_tx_fee` is 0 — owned 53% of
+    that window and dragged the median to **zero**, failing a check against a perfectly
+    correct chain. Filtering to `nonce == 0` over a full 24 hours gives 171 transactions, of
+    which **115 were user-initiated** and 56 were children, with a median of **440,339
+    tinybar** — so this document's 440,572 was right all along, and its *151 per day* was
+    counting children. The honest figure is **115 account updates a day that a person
+    actually initiated**, which makes the thesis stronger rather than weaker. Same family as
+    corrections 1, 4, 15 and 16: **a sample is not a population, and the most recent N is
+    not a random N.**
+34. **A canonical form that disagreed with the document it committed to.** `tx_hash` is the
+    SHA-384 of the canonical blueprint JSON, published on the topic so a third party can
+    check the served document against a dated commitment. `canonicalJson` emitted
+    `"k":null` for a key whose value was `undefined`, where `JSON.stringify` — which is what
+    the API actually serves — omits the key entirely. One undefined value anywhere in a
+    blueprint would have produced a commitment that did not match the thing it committed to,
+    defeating the whole mechanism. Inside an array both forms give `null`, so only object
+    values were affected.
+35. **A codec that could write what it could not read.** `encodeRecord` accepted a `RECEIPT`
+    with `findingSeq: 0`, and `decodeRecord` then rejected the line it had just produced. On
+    an append-only topic an unreadable record stays there for good, so encode now validates
+    the sequence number too. Also removed: a `try/catch` for "invalid base64" in the topic
+    replay, which was dead code — `Buffer.from(x, "base64")` never throws, it discards what
+    it cannot read.
+36. **Findings reported one at a time where only the total means anything.** A token may
+    charge any number of percentage fees and they all come off the same transfer. `MOUTH`
+    (`0.0.4929186`) charges six — 4%, 1.25%, 0.25%, 0.25%, 0.25% and 0.001% — and the page
+    rendered six cards while **never stating that the total is 6.001%**, which is the only
+    number a holder needs. Because a catalogue id names a finding *type*, all six also
+    carried the id `transfer-tax-pct`, so the page keyed six React elements identically; 7 of
+    the 1,532 tokens in the recorded sweep do this. Percentage fees, flat fees and NFT
+    royalties are now each a single finding carrying the exact summed total with every
+    component in the evidence, and the total is summed as a **rational** rather than in
+    floating point. To be precise about that last part: across all 74 fee-charging tokens
+    measured, the float sum prints identically, so it is a latent defect and not a live one —
+    `7% + 0.1% + 0.01%` is the shape with no such luck.
+37. **A fix offered for something no key on earth could sign.** A contract's staking election
+    is changed by `ContractUpdate`, which must be signed with the contract's **admin key**.
+    An immutable contract has none, so its idle HBAR can never be re-staked by anybody — and
+    the account catalogue was handing it `set-staked-node` anyway, as a **costed** finding,
+    promising a recovery that is impossible. 151 of the 400 oldest mainnet contracts have no
+    admin key, and 97 of those hold HBAR while unstaked, though all at dust balances below
+    the one-whole-HBAR floor where rewards accrue, so none produces a costed finding today.
+    Such a finding is now flagged, with the loss still reported and the reason stated,
+    because the headline figure means *what you could recover*.
+38. **A commit that could not run, produced by committing from a directory under edit.** The
+    commit history was landed by a script that copied each file group out of a staging
+    directory and committed it on a timer. That directory was still being edited while the
+    script ran, so the commit *Add the finding sets for tokens, NFT collections, contracts
+    and topics* picked up an `entity.ts` that imports `addFractions` and `percentString` from
+    an `arithmetic.ts` the same commit did not include: `node --test` on that tree fails with
+    *"The requested module './arithmetic.ts' does not provide an export named
+    'addFractions'"*. The script **did** run `pnpm test` before committing — and piped it to
+    `tail -4` for display without checking the exit status, so it printed the failure and
+    committed anyway. Two lessons, and the second is the real one: never commit from a tree
+    that something else is writing to, and **a check whose result is displayed rather than
+    acted on is not a check.** Fixed forward rather than by rewriting pushed history, so one
+    commit in the history does not build and every commit after it does.
 
 ---
 
