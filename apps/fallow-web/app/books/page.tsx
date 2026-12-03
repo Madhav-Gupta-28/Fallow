@@ -1,0 +1,136 @@
+import type { Metadata } from "next";
+import { readBooks } from "@/lib/books";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "The agent's books — Fallow",
+  description:
+    "Fallow's own revenue and costs, reduced from its Hedera Consensus Service topic. Every figure is computable from the mirror node without this server.",
+};
+
+const n = (x: number, min = 0, max = 0) =>
+  x.toLocaleString("en-US", { minimumFractionDigits: min, maximumFractionDigits: max });
+
+/**
+ * Tinybar to HBAR. Takes a bigint or a string, because `readBooks` keeps
+ * bigints and the JSON route stringifies them, and both reach this page.
+ */
+const hbar = (tinybar: bigint | string | number) => {
+  const tb = typeof tinybar === "bigint" ? tinybar : BigInt(tinybar);
+  const neg = tb < 0n;
+  const abs = neg ? -tb : tb;
+  const h = Number(abs / 100n) / 1e6;
+  if (h === 0) return "0";
+  return (neg ? "-" : "") + n(h, 0, 8);
+};
+
+export default async function BooksPage() {
+  const v = await readBooks();
+  const s = v.solvency;
+  const metCount = s.qualifications.filter((q) => q.met).length;
+
+  return (
+    <main>
+      <div className="headline">
+        <p className="label">Fallow&apos;s own books, reduced from its topic</p>
+        {v.live ? (
+          <p className="figure">
+            {s.netTinybar < 0n ? "" : "+"}
+            {hbar(s.netTinybar)} <span style={{ fontSize: "0.4em" }}>HBAR</span>
+          </p>
+        ) : (
+          <p className="figure nil">Not trading yet.</p>
+        )}
+        <p className="figure-sub">
+          {metCount} of {s.qualifications.length} qualifications proven on-chain
+          {v.live ? ` · revenue ${hbar(s.revenueTinybar)} HBAR, cost ${hbar(s.costTinybar)} HBAR` : ""}
+          {s.marginPct === null ? "" : ` · margin ${n(s.marginPct, 0, 2)}%`}
+        </p>
+      </div>
+
+      {!v.live && (
+        <div className="note">
+          <b>The agent&apos;s account and topic do not exist yet.</b> This page is built before
+          they do, deliberately: every row below reads from the chain, so each one flips from
+          unmet to met the moment the network says so, and none of them can be talked into
+          being true. What it costs to change that is at the bottom of the page.
+        </div>
+      )}
+
+      <h2 className="lede" style={{ fontSize: "1.5rem", marginTop: "2.4rem" }}>
+        What the track asks for
+      </h2>
+      <ul className="cards">
+        {s.qualifications.map((q) => (
+          <li className="card" key={q.id}>
+            <div className="card-head">
+              <span className={`chip ${q.met ? "info" : "flagged"}`}>{q.met ? "proven" : "not yet"}</span>
+              <h3>{q.requirement}</h3>
+            </div>
+            <p>{q.evidence}</p>
+          </li>
+        ))}
+      </ul>
+
+      <h2 className="lede" style={{ fontSize: "1.5rem", marginTop: "2.4rem" }}>
+        The ledger
+      </h2>
+      <div className="ev-wrap">
+        <table className="ev">
+          <thead>
+            <tr><th>Line</th><th>Value</th><th>Where it comes from</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Revenue</td><td className="v">{hbar(s.revenueTinybar)} HBAR</td><td>sum of REVENUE records</td></tr>
+            <tr><td>of which external</td><td className="v">{Object.entries(v.books.externalRevenueByAsset).map(([a, x]) => `${hbar(x)} (${a})`).join(", ") || "none"}</td><td>payer not one of ours</td></tr>
+            <tr><td>Cost</td><td className="v">{hbar(s.costTinybar)} HBAR</td><td>sum of COST records</td></tr>
+            <tr><td>Net</td><td className="v">{hbar(s.netTinybar)} HBAR</td><td>revenue less cost</td></tr>
+            <tr><td>Findings published</td><td className="v">{v.books.findings}</td><td>FINDING records</td></tr>
+            <tr><td>Receipts settled</td><td className="v">{v.books.receipts}</td><td>RECEIPT records</td></tr>
+            <tr><td>Solvency decisions</td><td className="v">{v.books.policies}</td><td>POLICY records</td></tr>
+            <tr><td>Reward realised for holders</td><td className="v">{hbar(v.books.realisedTinybar)} HBAR</td><td>sum on RECEIPT records</td></tr>
+            <tr><td>Messages unreadable</td><td className="v">{v.books.unreadable}</td><td>the topic has no submit key, so anyone may write to it</td></tr>
+            <tr><td>Receipts out of order</td><td className="v">{v.ordering.length}</td><td>a receipt must settle an earlier finding</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 className="lede" style={{ fontSize: "1.5rem", marginTop: "2.4rem" }}>
+        Why it cannot spend itself to death
+      </h2>
+      <p className="sub">
+        One paid call is <b>19,158,557 tinybar</b> at $0.01 and costs one HCS message to
+        record, measured at <b>{v.unitCosts.publishRecord} tinybar</b> — a 33× margin, so paid
+        work can never run the treasury down. A free scan can, which is why the free scan is
+        what stops first. Below {hbar(v.floorTinybar)} HBAR the agent spends nothing at all:
+        staking rewards accrue on whole HBAR, so under that line its own income becomes zero.
+      </p>
+      <div className="ev-wrap">
+        <table className="ev">
+          <thead><tr><th>Measured cost</th><th>Tinybar</th><th>Paid by</th></tr></thead>
+          <tbody>
+            <tr><td>CONSENSUSSUBMITMESSAGE, per record</td><td className="v">{v.unitCosts.publishRecord}</td><td>Fallow</td></tr>
+            <tr><td>CONSENSUSCREATETOPIC, once</td><td className="v">{v.unitCosts.createTopic}</td><td>Fallow</td></tr>
+            <tr><td>CRYPTOUPDATEACCOUNT, a fix</td><td className="v">{v.unitCosts.updateAccount}</td><td>the holder, in their own wallet</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <section className="prov">
+        <dl>
+          <dt>network</dt><dd>{v.network}</dd>
+          <dt>agent</dt><dd>{v.agentAccount || "not created yet"}</dd>
+          <dt>balance</dt><dd>{v.balanceStale ? "unknown" : `${hbar(v.balanceTinybar)} HBAR`}</dd>
+          <dt>runway</dt><dd>{n(s.recordsOfRunway)} more records before the floor</dd>
+          <dt>topic</dt>
+          <dd>{v.hashscan ? <a href={v.hashscan}>{v.topicId}</a> : "not created yet"}</dd>
+          <dt>sequence</dt>
+          <dd>{v.books.firstSeq === null ? "no messages" : `${v.books.firstSeq} to ${v.books.lastSeq}`}</dd>
+          <dt>read at</dt><dd>{v.readAt}</dd>
+          <dt>json</dt><dd><a href="/api/books">/api/books</a></dd>
+        </dl>
+      </section>
+    </main>
+  );
+}
