@@ -18,10 +18,22 @@ export function loadFixture(name: string): Fixture {
   return JSON.parse(readFileSync(join(DIR, name + ".json"), "utf8")) as Fixture;
 }
 
+/**
+ * The fixtures that describe one ID and its expected kind.
+ *
+ * Selected by content, not by filename. An earlier version excluded files
+ * whose names began with "network", and adding control-group.json then broke
+ * the detector tests — a lister that depends on a naming convention breaks
+ * every time a new kind of fixture is added.
+ */
 export function fixtureNames(): string[] {
   return readdirSync(DIR)
-    .filter((f) => f.endsWith(".json") && !f.startsWith("network"))
+    .filter((f) => f.endsWith(".json"))
     .map((f) => f.slice(0, -5))
+    .filter((name) => {
+      const raw = JSON.parse(readFileSync(join(DIR, name + ".json"), "utf8")) as Record<string, unknown>;
+      return typeof raw["expected_kind"] === "string";
+    })
     .sort();
 }
 
