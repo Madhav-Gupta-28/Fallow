@@ -33,12 +33,20 @@ const TOKEN_DETAIL = {
   custom_fees: { created_timestamp: "0", fixed_fees: [{ amount: 1 }], fractional_fees: [] },
 };
 
-/** 26 nodes over 2 pages, so rewardCap does not reject the list as truncated. */
+/**
+ * 26 nodes over 2 pages, so rewardCap does not reject the list as truncated.
+ *
+ * `max_stake` is in TINYBAR on the mirror node — 45000000000000000 is the
+ * uniform 450,000,000 HBAR cap. An earlier version of this fixture wrote
+ * 450000000, which is the HBAR figure in a tinybar field and makes node
+ * headroom come out negative. It did not fail any test, because this scenario
+ * never reaches bestNode; it was wrong data waiting to mask a units bug.
+ */
 function nodes(count = 26) {
   return Array.from({ length: count }, (_, i) => ({
     node_id: i,
     reward_rate_start: 4966,
-    max_stake: 450000000,
+    max_stake: "45000000000000000",
     stake_rewarded: "10000000000000000",
   }));
 }
@@ -176,4 +184,21 @@ test("a kind with no finding set yet still produces a snapshot rather than an er
   assert.equal(snapshot.account, undefined);
   assert.equal(meta.tokensFound, 0);
   assert.deepEqual(scan(snapshot), []);
+});
+
+test("node headroom is positive, which is what a units error would destroy", async () => {
+  // max_stake and stake_rewarded are both tinybar. Mixing the units makes
+  // every node look oversubscribed, bestNode silently takes its "no room
+  // anywhere" fallback, and a holder with 39 HBAR is told that every node is
+  // short of room. Checked here against the same shape the mirror node sends.
+  const { impl } = stub(accountRoutes());
+  const mc = new MirrorClient({ base: "https://x/api/v1", fetchImpl: impl, retries: 0 });
+  const net = await networkFromChain(mc);
+
+  const { bestNode, DEFAULT_POLICY } = await import("@fallow/core");
+  const choice = bestNode(net, 1000n * 100_000_000n, DEFAULT_POLICY);
+
+  assert.ok(choice.headroomHbar > 0, `headroom came out ${choice.headroomHbar}`);
+  assert.equal(choice.headroomHbar, 350_000_000, "450,000,000 cap less 100,000,000 staked");
+  assert.match(choice.reason, /has room for/, "the roomy branch, not the fallback");
 });
