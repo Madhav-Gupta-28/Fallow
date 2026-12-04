@@ -4,6 +4,7 @@ import {
   replayTopic, sustainability, UNIT_COSTS,
   type Books, type MeasuredCost, type OrderingProblem, type Sustainability,
   reconcileCosts,
+  scanRelated,
 } from "@fallow/agent";
 
 /**
@@ -62,6 +63,22 @@ export type Reconciliation = {
   readonly truncated: boolean;
 };
 
+/**
+ * A payer the chain also shows funding the agent.
+ *
+ * Not a reclassification. An account that sent us money before we had any is
+ * not thereby ours — a customer who later becomes a customer again looks the
+ * same from outside — and declaring it would be a judgement this page is not
+ * entitled to make. But staying silent about a funding relationship the
+ * mirror node shows in one query is how a figure becomes misleading without
+ * anybody lying, so it is printed beside the revenue it affects and the
+ * reader decides.
+ */
+export type PayerNote = {
+  readonly account: string;
+  readonly relationships: readonly string[];
+};
+
 export type BooksView = {
   /** False until the agent account and topic exist on mainnet. */
   readonly live: boolean;
@@ -71,6 +88,11 @@ export type BooksView = {
    * Null is not "no gap". A page that cannot verify itself says so.
    */
   readonly reconciliation: Reconciliation | null;
+  /**
+   * External payers the chain shows another relationship with. Empty is the
+   * good answer; a name here is a disclosure, not an accusation.
+   */
+  readonly payersToJudge: readonly PayerNote[];
   readonly topicId: string;
   readonly agentAccount: string;
   readonly network: "mainnet" | "testnet" | "other";
@@ -140,7 +162,7 @@ export async function readBooks(): Promise<BooksView> {
 
   if (!TOPIC) {
     return {
-      ...common, reconciliation: null, live: false, balanceTinybar: "0", balanceStale: true,
+      ...common, reconciliation: null, payersToJudge: [], live: false, balanceTinybar: "0", balanceStale: true,
       books: EMPTY_BOOKS, solvency: sustainability(EMPTY_BOOKS, 0n),
       measured: measuredUnitCost(EMPTY_BOOKS),
       ordering: [], unreadable: [], hashscan: null,
@@ -179,6 +201,7 @@ export async function readBooks(): Promise<BooksView> {
    * ledger, it is a claim.
    */
   let reconciliation: Reconciliation | null = null;
+  let payersToJudge: PayerNote[] = [];
   if (AGENT) {
     try {
       const r = await reconcileCosts(mc, AGENT, books, 10, SELF);
@@ -218,11 +241,27 @@ export async function readBooks(): Promise<BooksView> {
       // read as agreement.
       reconciliation = null;
     }
+
+    try {
+      // Ask the chain what else it knows about whoever has paid us. An
+      // account it shows funding the agent is worth naming beside the
+      // revenue, whether or not anyone has declared it.
+      const rel = await scanRelated(mc, AGENT, SELF);
+      const byAccount = new Map(rel.found.map((f) => [f.account, f.relationships]));
+      payersToJudge = books.externalPayers
+        .filter((a) => byAccount.has(a))
+        .map((a) => ({ account: a, relationships: [...(byAccount.get(a) ?? [])] }));
+    } catch {
+      // A disclosure that could not be computed is omitted rather than
+      // rendered as "nothing to disclose", which is a different claim.
+      payersToJudge = [];
+    }
   }
 
   return {
     ...common,
     reconciliation,
+    payersToJudge,
     live: books.lastSeq !== null,
     balanceTinybar: balance.toString(),
     balanceStale,

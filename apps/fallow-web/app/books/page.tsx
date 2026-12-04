@@ -49,6 +49,24 @@ export default async function BooksPage() {
         </p>
       </div>
 
+      {v.payersToJudge.length > 0 && (
+        <div className="note" style={{ borderLeftColor: "var(--accent)" }}>
+          <b>
+            {v.payersToJudge.length === 1 ? "A payer" : "Payers"} the chain shows another
+            relationship with.
+          </b>{" "}
+          {v.payersToJudge.map((p) => (
+            <span key={p.account}>
+              <span className="num">{p.account}</span> ({p.relationships.join(", ")}){" "}
+            </span>
+          ))}
+          — counted as external revenue above, because {v.payersToJudge.length === 1 ? "it is" : "they are"}{" "}
+          not in the declared list. Sending money to an account does not make it yours, so this is
+          a disclosure rather than a correction: the relationship is one query away on the mirror
+          node, and a figure nobody mentions is how a number misleads without anyone lying.
+        </div>
+      )}
+
       {v.reconciliation ? (
         (() => {
           const r = v.reconciliation;
