@@ -78,6 +78,33 @@ export type PolicyRecord = {
  * stays individually provable against the root, so the record is not weakened
  * — only amortised. See `merkle.ts` for the arithmetic.
  */
+/**
+ * Somebody paid to have an account watched, and until when.
+ *
+ * The subscription lives on the topic rather than in a database, for the same
+ * reason the books do: the thing being judged should not also be the thing
+ * keeping the record. Replaying the topic yields exactly who is owed a check
+ * and until when, and anybody can replay it — including the subscriber, who
+ * can therefore prove they paid without asking Fallow to confirm it.
+ *
+ * `expires` is a Unix second, not a duration, so a record read a year later
+ * still says the same thing. A duration would have to be added to a start
+ * time, and the start time a reader picks is not necessarily the one the
+ * writer meant.
+ */
+export type WatchRecord = {
+  readonly type: "WATCH";
+  readonly ts: string;
+  /** The account being watched. */
+  readonly target: string;
+  /** The account that paid. Not necessarily the one being watched. */
+  readonly payer: string;
+  /** Unix seconds after which no check is owed. */
+  readonly expires: string;
+  /** The payment this watch was bought with, so it can be checked. */
+  readonly txId: string;
+};
+
 export type BatchRecord = {
   readonly type: "BATCH";
   readonly ts: string;
@@ -90,7 +117,7 @@ export type BatchRecord = {
 
 export type Record_ =
   | FindingRecord | ReceiptRecord | RevenueRecord | CostRecord | PolicyRecord
-  | BatchRecord;
+  | BatchRecord | WatchRecord;
 
 /** A record read back off the topic, with what the network stamped on it. */
 export type StampedRecord = {
@@ -141,6 +168,8 @@ const parts = (r: Record_): (string | number)[] => {
       return ["POLICY", RECORD_VERSION, r.ts, r.stance, r.balanceTinybar, r.reason];
     case "BATCH":
       return ["BATCH", RECORD_VERSION, r.ts, r.root, r.count, r.algo];
+    case "WATCH":
+      return ["WATCH", RECORD_VERSION, r.ts, r.target, r.payer, r.expires, r.txId];
   }
 };
 
@@ -152,6 +181,12 @@ export function encodeRecord(r: Record_): string {
   // could not read back, which is the one thing it must never produce.
   if (r.type === "RECEIPT" && (!Number.isInteger(r.findingSeq) || r.findingSeq < 1)) {
     throw new BadRecord(String(r.findingSeq), "findingSeq must be a sequence number of 1 or more");
+  }
+  if (r.type === "WATCH") {
+    const expires = Number(r.expires);
+    if (!Number.isFinite(expires) || expires <= 0) {
+      throw new BadRecord(String(r.expires), "a watch expiry must be a positive Unix second");
+    }
   }
   if (r.type === "BATCH") {
     if (!Number.isInteger(r.count) || r.count < 1) {
@@ -172,7 +207,7 @@ export function encodeRecord(r: Record_): string {
 }
 
 const EXPECTED: Readonly<Record<string, number>> = {
-  FINDING: 10, RECEIPT: 8, REVENUE: 7, COST: 7, POLICY: 6, BATCH: 6,
+  FINDING: 10, RECEIPT: 8, REVENUE: 7, COST: 7, POLICY: 6, BATCH: 6, WATCH: 7,
 };
 
 /** Decode one line read back from the topic. Throws rather than guessing. */
@@ -212,6 +247,15 @@ export function decodeRecord(line: string): Record_ {
       }
       if (f[5] !== "sha384-merkle-v1") throw new BadRecord(line, `unknown batch algorithm ${String(f[5])}`);
       return { type: "BATCH", ts: f[2]!, root: f[3]!, count, algo: "sha384-merkle-v1" };
+    }
+    case "WATCH": {
+      // An expiry that is not a number cannot be compared to a clock, and a
+      // watch whose expiry cannot be compared is a watch that never ends.
+      const expires = Number(f[5]);
+      if (!Number.isFinite(expires) || expires <= 0) {
+        throw new BadRecord(line, `bad expiry ${String(f[5])}`);
+      }
+      return { type: "WATCH", ts: f[2]!, target: f[3]!, payer: f[4]!, expires: f[5]!, txId: f[6]! };
     }
     case "POLICY": {
       const st = f[3];

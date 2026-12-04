@@ -32,7 +32,7 @@ const json = (b: unknown, status = 200) =>
 const ID = /^\d{1,10}\.\d{1,10}\.\d{1,10}$/;
 
 export async function POST(req: Request) {
-  let body: { id?: string; buyer?: string; mode?: string };
+  let body: { id?: string; buyer?: string; mode?: string; product?: string };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -110,6 +110,7 @@ export async function POST(req: Request) {
    * people get their wallet. Neither is a lesser path.
    */
   const walletMode = String(body.mode ?? "") === "wallet";
+  const product = String(body.product ?? "scan") === "watch" ? "watch" : "scan";
   const payerOfRecord = walletMode ? buyer : feePayer;
 
   const amount = Hbar.fromTinybars(Number(accept.amount));
@@ -119,7 +120,10 @@ export async function POST(req: Request) {
     .setTransactionId(TransactionId.generate(AccountId.fromString(payerOfRecord)))
     .setNodeAccountIds(nodes)
     .setMaxTransactionFee(new Hbar(1))
-    .setTransactionMemo(walletMode ? `fallow:scan:${id}` : "")
+    // The memo is the instruction. A watch and a scan cost the same, so the
+    // amount alone cannot tell them apart; the buyer says what they are
+    // buying inside the payment, where it cannot be disputed afterwards.
+    .setTransactionMemo(walletMode ? `fallow:${product}:${id}` : "")
     .freeze();
 
   return json({
@@ -137,6 +141,7 @@ export async function POST(req: Request) {
       buyer,
       feePaidBy: payerOfRecord,
       mode: walletMode ? "wallet" : "x402",
+      product,
       nodes: nodes.length,
       signed: false,
     },

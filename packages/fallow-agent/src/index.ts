@@ -3,6 +3,7 @@ export {
   FIELD_SEP, MAX_RECORD_BYTES, RECORD_VERSION,
   type CostRecord, type FindingRecord, type ReceiptRecord, type Record_,
   type BatchRecord, type PolicyRecord, type RevenueRecord, type StampedRecord,
+  type WatchRecord,
 } from "./records.ts";
 export {
   net, orderingProblems, reduceBooks,
@@ -32,3 +33,7 @@ export {
   buyCompletion, inventedNumbers, permittedNumbers, EXPLAIN_SYSTEM, InferenceRefused,
   type InferenceSeller, type Purchased,
 } from "./inference.ts";
+export {
+  activeWatches, diff, observationLeaf, observe, runPass,
+  type Alert, type AlertKind, type Observation, type Pass,
+} from "./watch.ts";

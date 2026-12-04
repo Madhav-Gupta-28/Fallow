@@ -102,7 +102,7 @@ export type BooksView = {
   readonly hashscan: string | null;
 };
 
-const EMPTY_BOOKS: Books = {
+const EMPTY_BOOKS: Books = { watches: 0,
   revenueByAsset: {}, costByAsset: {}, externalRevenueByAsset: {},
   externalPayers: [], ownPayers: [], findings: 0, receipts: 0, policies: 0,
   batches: 0, revenueEntries: 0, costEntries: 0,

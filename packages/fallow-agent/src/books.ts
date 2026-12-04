@@ -23,6 +23,8 @@ export type Books = {
   readonly receipts: number;
   /** Solvency decisions on the topic. Neither revenue nor cost. */
   readonly policies: number;
+  /** Subscriptions seen on the topic. Disclosed, never totalled as income. */
+  readonly watches: number;
   /** Merkle batches. `findings` already includes everything they commit to. */
   readonly batches: number;
   /**
@@ -73,7 +75,7 @@ export function reduceBooks(
   const ext = new Map<string, bigint>();
   const extPayers = new Set<string>();
   const ownPayers = new Set<string>();
-  let findings = 0, receipts = 0, policies = 0, batches = 0, realised = 0n;
+  let findings = 0, receipts = 0, policies = 0, batches = 0, watches = 0, realised = 0n;
   let revenueEntries = 0, costEntries = 0;
   let firstSeq: number | null = null, lastSeq: number | null = null;
 
@@ -104,6 +106,12 @@ export function reduceBooks(
       // A solvency decision is neither revenue nor cost. It is counted so the
       // books disclose that the topic holds records they do not total.
       policies++;
+    } else if (r.type === "WATCH") {
+      // A subscription is not revenue either. The HBAR that bought it arrives
+      // as its own REVENUE record, reconciled from the chain like every other
+      // payment, so counting the WATCH as income would book the same money
+      // twice. It is counted only so the books disclose that it is there.
+      watches++;
     } else {
       receipts++;
       realised += amount(r.realisedTinybar, at);
@@ -116,7 +124,7 @@ export function reduceBooks(
     externalRevenueByAsset: obj(ext),
     externalPayers: [...extPayers].sort(),
     ownPayers: [...ownPayers].sort(),
-    findings, receipts, policies, batches, revenueEntries, costEntries,
+    findings, receipts, policies, batches, watches, revenueEntries, costEntries,
     realisedTinybar: realised, unreadable, firstSeq, lastSeq,
   };
 }

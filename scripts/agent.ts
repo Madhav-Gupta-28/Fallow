@@ -8,11 +8,12 @@
 import { AgentSigner } from "@fallow/agent/signer";
 import { Publisher, reconcileCosts, reconcileRevenue } from "@fallow/agent/publish";
 import {
-  blueprintDigest, decideSpend, reduceBooks, replayTopic, sustainability,
-  orderingProblems, measuredUnitCost, scanForReceipts, scanRelated, type Record_,
+  activeWatches, blueprintDigest, decideSpend, observe, reduceBooks, replayTopic,
+  runPass, sustainability, orderingProblems, measuredUnitCost, scanForReceipts,
+  scanRelated, type Observation, type Record_,
 } from "@fallow/agent";
 import { MirrorClient, MAINNET_MIRROR, TESTNET_MIRROR, networkFromChain, detect, snapshotFromChain } from "@fallow/mirror";
-import { bestNode, buildBlueprint, DEFAULT_POLICY, rewardCap, tinybar } from "@fallow/core";
+import { bestNode, buildBlueprint, DEFAULT_POLICY, rewardCap, tinybar, type Finding } from "@fallow/core";
 
 const cmd = process.argv[2] ?? "status";
 const network = (process.env["HEDERA_NETWORK"] ?? "testnet") as "mainnet" | "testnet";
@@ -371,8 +372,303 @@ async function books() {
   for (const q of s.qualifications) if (!q.met) console.log(`      ${q.id}: ${q.evidence}`);
 }
 
+
+/**
+ * Sell a watch: acknowledge a payment that bought one.
+ *
+ * The payment is already on the chain by the time this runs — the buyer's
+ * wallet submitted it — so nothing here decides whether it happened. It reads
+ * the transfer, checks it credited the agent at least the watch price, and
+ * writes the subscription to the topic so anybody replaying it, the
+ * subscriber included, can see what is owed and until when.
+ *
+ *   pnpm agent sell-watch <account> <transactionId> [days]
+ */
+async function sellWatch() {
+  const target = process.argv[3];
+  const txId = process.argv[4];
+  const days = Number(process.argv[5] ?? "30");
+  if (!target || !txId) throw new Error("usage: sell-watch <account> <transactionId> [days]");
+  if (!Number.isInteger(days) || days < 1) throw new Error("days must be a positive integer");
+
+  const normalised = txId.replace("@", "-").replace(/\.(?=\d+$)/, "-");
+  const body = await mc.get<{
+    transactions?: {
+      result?: string;
+      consensus_timestamp?: string;
+      transfers?: { account?: string; amount?: number | string }[];
+    }[];
+  }>(`/transactions/${normalised}`);
+  const txs = body?.transactions ?? [];
+  if (txs.length === 0) throw new Error(`the chain does not show ${normalised}`);
+
+  const agent = process.env["FALLOW_AGENT_ACCOUNT"];
+  if (!agent) throw new Error("FALLOW_AGENT_ACCOUNT is not set");
+  const price = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
+  const paid = txs.find((t) => {
+    if (t.result !== "SUCCESS") return false;
+    const credit = (t.transfers ?? [])
+      .filter((x) => x.account === agent)
+      .reduce((a, x) => a + BigInt(Math.trunc(Number(x.amount ?? 0))), 0n);
+    return credit >= price;
+  });
+  if (!paid) throw new Error(`${normalised} did not credit ${agent} at least ${price} tinybar`);
+
+  const payer =
+    (paid.transfers ?? [])
+      .filter((x) => x.account !== agent && Number(x.amount ?? 0) < 0)
+      .sort((a, b) => Number(a.amount ?? 0) - Number(b.amount ?? 0))[0]?.account ?? "unknown";
+
+  // Expiry runs from CONSENSUS, not from this machine's clock. The payment's
+  // timestamp is a fact the network agreed on; Date.now() here is not, and a
+  // subscriber should not have to trust the seller's wall clock for the
+  // length of the thing they bought.
+  const paidAt = Math.floor(Number(String(paid.consensus_timestamp).split(".")[0]));
+  const expires = String(paidAt + days * 86_400);
+
+  const signer = AgentSigner.fromEnv();
+  try {
+    const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
+    const out = await pub.publish(
+      { type: "WATCH", ts: String(paidAt), target, payer, expires, txId: normalised },
+      { paid: true },
+    );
+    if (!out.published) {
+      console.log(`NOT published: ${out.decision.stance} — ${out.decision.reason}`);
+      return;
+    }
+    console.log(`watch sold     ${target}`);
+    console.log(`payer          ${payer}`);
+    console.log(`paid at        ${paidAt} (consensus)`);
+    console.log(`expires        ${expires} (${days} days)`);
+    console.log(`sequence       ${out.result.sequenceNumber}`);
+    console.log(`hashscan       https://hashscan.io/${network}/topic/${out.result.topicId}`);
+  } finally {
+    signer.close();
+  }
+}
+
+/**
+ * One watch pass: check everything owed a check, and say only what is new.
+ *
+ * Stateless by construction. What was true last time is not remembered, it is
+ * read back off the topic — a finding already published for an account is one
+ * the subscriber has already been told, so it is not told again. The pass is
+ * therefore idempotent: run it twice in a minute and the second run publishes
+ * nothing, and anybody can run it, the subscriber included.
+ *
+ * It ends with one BATCH over every observation, whether or not anything was
+ * wrong. Without that, "no news" and "nobody looked" are indistinguishable
+ * from outside, and a subscription whose silence cannot be told apart from
+ * neglect is not worth paying for.
+ *
+ *   pnpm agent watch-pass [--dry]
+ */
+
+/**
+ * Watch payments the topic has no WATCH record for.
+ *
+ * The memo is the instruction: `fallow:watch:<account>`. Reading it off the
+ * chain rather than from a request means a buyer never has to be believed —
+ * they paid, and they said in the payment itself what they were paying for.
+ */
+async function findUnsoldWatches(
+  agent: string,
+  records: readonly { record: Record_ }[],
+): Promise<{ target: string; payer: string; txId: string; paidAt: number }[]> {
+  const already = new Set<string>();
+  for (const { record } of records) {
+    if (record.type === "WATCH") already.add(record.txId);
+  }
+
+  const price = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
+  const { items } = await mc.paginate<{
+    transaction_id?: string;
+    result?: string;
+    consensus_timestamp?: string;
+    memo_base64?: string | null;
+    transfers?: { account?: string; amount?: number | string }[];
+  }>(`/transactions?account.id=${agent}&limit=100&order=desc`, "transactions", 5);
+
+  const out: { target: string; payer: string; txId: string; paidAt: number }[] = [];
+  for (const t of items) {
+    if (t.result !== "SUCCESS") continue;
+    const memo = t.memo_base64 ? Buffer.from(t.memo_base64, "base64").toString("utf8") : "";
+    const m = /^fallow:watch:(\d+\.\d+\.\d+)$/.exec(memo.trim());
+    if (!m) continue;
+
+    const credit = (t.transfers ?? [])
+      .filter((x) => x.account === agent)
+      .reduce((a, x) => a + BigInt(Math.trunc(Number(x.amount ?? 0))), 0n);
+    if (credit < price) continue;
+
+    const txId = String(t.transaction_id ?? "");
+    if (!txId || already.has(txId)) continue;
+
+    const payer =
+      (t.transfers ?? [])
+        .filter((x) => x.account !== agent && Number(x.amount ?? 0) < 0)
+        .sort((a, b) => Number(a.amount ?? 0) - Number(b.amount ?? 0))[0]?.account ?? "unknown";
+
+    out.push({
+      target: m[1]!,
+      payer,
+      txId,
+      paidAt: Math.floor(Number(String(t.consensus_timestamp).split(".")[0])),
+    });
+  }
+  return out;
+}
+
+async function watchPass() {
+  const dry = process.argv.includes("--dry");
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const agent = process.env["FALLOW_AGENT_ACCOUNT"];
+  if (!agent) throw new Error("FALLOW_AGENT_ACCOUNT is not set");
+  let replay = await replayTopic(mc, requireTopic());
+
+  /*
+   * Honour payments nobody has acknowledged yet.
+   *
+   * A buyer's wallet submits the transfer itself, so by the time anyone looks
+   * the money has moved and no WATCH record exists for it. Requiring a human
+   * to run `sell-watch` afterwards would mean a customer who paid correctly
+   * gets nothing until someone notices — which is the same neglect this
+   * product is sold to fix, pointed at its own customers.
+   *
+   * So the pass reads what the agent has been paid, matches the memo, and
+   * writes the subscriptions itself. Matching on the memo rather than on the
+   * amount alone is what lets a scan payment and a watch payment of the same
+   * price be told apart.
+   */
+  const unacknowledged = await findUnsoldWatches(agent, replay.records);
+  if (unacknowledged.length > 0 && !dry) {
+    const signer = AgentSigner.fromEnv();
+    try {
+      const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
+      for (const u of unacknowledged) {
+        const out = await pub.publish(
+          { type: "WATCH", ts: String(u.paidAt), target: u.target, payer: u.payer,
+            expires: String(u.paidAt + 30 * 86_400), txId: u.txId },
+          { paid: true },
+        );
+        console.log(
+          out.published
+            ? `activated watch on ${u.target} for ${u.payer} (seq ${out.result.sequenceNumber})`
+            : `could NOT activate ${u.target}: ${out.decision.reason}`,
+        );
+      }
+    } finally {
+      signer.close();
+    }
+    replay = await replayTopic(mc, requireTopic());
+  } else if (unacknowledged.length > 0) {
+    for (const u of unacknowledged) {
+      console.log(`--dry: would activate a watch on ${u.target} for ${u.payer}`);
+    }
+  }
+
+  const live = activeWatches(replay.records, nowSeconds);
+
+  if (live.size === 0) {
+    console.log("no live watches; nothing is owed a check");
+    return;
+  }
+
+  // Everything already said, so nothing is said twice.
+  const told = new Set<string>();
+  for (const { record } of replay.records) {
+    if (record.type === "FINDING") told.add(`${record.target}|${record.findingId}`);
+  }
+
+  const net = await networkFromChain(mc);
+  const observations: Observation[] = [];
+  const due: { target: string; finding: Finding; digest: string }[] = [];
+
+  for (const [target, w] of live) {
+    const det = await detect(mc, target);
+    const { snapshot } = await snapshotFromChain(mc, det, { network: net });
+    const bp = buildBlueprint(snapshot);
+
+    const acct = (snapshot as { account?: { staked_node_id?: number | null } }).account;
+    const node = acct?.staked_node_id ?? null;
+    const nodeRate =
+      node === null
+        ? null
+        : Number(net.nodes.find((n) => Number(n.node_id) === Number(node))?.reward_rate_start ?? 0);
+    const o = observe(bp, { node, rate: nodeRate });
+    observations.push(o);
+
+    const digest = blueprintDigest(bp);
+    for (const f of bp.findings) {
+      if (f.severity !== "costed") continue;
+      if (told.has(`${target}|${f.id}`)) continue;
+      due.push({ target, finding: f, digest });
+    }
+
+    const until = new Date(Number(w.expires) * 1000).toISOString().slice(0, 10);
+    console.log(
+      `checked ${target.padEnd(14)} node ${String(o.node).padEnd(5)} rate ${o.rate.padEnd(5)}` +
+        ` of ${o.cap}  ${bp.counts.costed} costed  (until ${until})`,
+    );
+  }
+
+  const pass = runPass(observations, new Map());
+  console.log();
+  console.log(`observations   ${pass.observations.length}`);
+  console.log(`root           ${pass.root}`);
+  console.log(`new to tell    ${due.length}`);
+
+  if (dry) {
+    console.log();
+    console.log("--dry: nothing was published");
+    for (const d of due) console.log(`  would tell ${d.target}: ${d.finding.id}`);
+    return;
+  }
+
+  const signer = AgentSigner.fromEnv();
+  try {
+    const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
+    for (const d of due) {
+      const f = d.finding;
+      if (f.severity !== "costed") continue;
+      const out = await pub.publish(
+        {
+          type: "FINDING",
+          ts: String(nowSeconds),
+          target: d.target,
+          findingId: f.id,
+          severity: "costed",
+          hbarPerYear: String(f.hbarPerYear),
+          usdPerYear: String(f.usdPerYear),
+          rate: String(f.rateUsed),
+          txHash: d.digest,
+        },
+        { paid: true },
+      );
+      console.log(
+        out.published
+          ? `told ${d.target} about ${f.id} (seq ${out.result.sequenceNumber})`
+          : `NOT told ${d.target}: ${out.decision.reason}`,
+      );
+    }
+
+    if (pass.root) {
+      const out = await pub.publishBatch([...pass.leaves], { paid: true });
+      console.log(
+        out.published
+          ? `attested ${pass.leaves.length} observations, seq ${out.result.sequenceNumber}, root ${pass.root.slice(0, 16)}…`
+          : `attestation NOT published: ${out.decision.reason}`,
+      );
+    }
+  } finally {
+    signer.close();
+  }
+}
+
 const commands: Record<string, () => Promise<void>> = {
   status, "create-topic": createTopic, stake,
+  "sell-watch": sellWatch, "watch-pass": watchPass,
   "publish-findings": publishFindings, "publish-finding": publishFinding,
   "book-costs": bookCosts, "book-revenue": bookRevenue,
   "check-receipts": checkReceipts, related, books,
