@@ -1,6 +1,7 @@
 import { buildPaidScanServer, contextFor, DEFAULT_ROUTE } from "@fallow/x402/server";
 import type { x402HTTPResourceServer } from "@x402/core/server";
 import { runScan, ScanFailed } from "@/lib/scan";
+import { alreadySettled, recall, remember, scope } from "@/lib/idempotency";
 import { bookRevenue } from "@/lib/revenue";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,45 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const asked = decodeURIComponent(id);
 
+  /*
+   * A retry is answered before anything is asked of the buyer.
+   *
+   * This has to come before the 402 is issued, not merely before settlement.
+   * A client retrying a lost response starts the whole exchange again — it
+   * asks without a payment first — so a check placed after the payment-error
+   * return is a check that retry never reaches. Tested against a real pair of
+   * mainnet purchases, which is how that was found.
+   *
+   * The buyer names the request with an Idempotency-Key. If that key has
+   * already been served for this id, the answer is handed straight back and
+   * no payment is requested at all. Charging twice for one piece of work is
+   * the bug four other Hedera sellers shipped this week; the reason it is
+   * cheap to avoid here is that a scan costs nothing to keep — it is a figure
+   * about a public account, not somebody's prompt.
+   */
+  const idemKey = req.headers.get("idempotency-key") ?? req.headers.get("Idempotency-Key");
+  const idem = idemKey ? scope(idemKey.trim(), asked) : null;
+  if (idem) {
+    const before = recall(idem);
+    if (before) {
+      const body = before.body as Record<string, unknown>;
+      return json(
+        {
+          ...body,
+          payment: {
+            ...((body["payment"] as Record<string, unknown>) ?? {}),
+            settled: true,
+            charged: false,
+            note:
+              "already bought under this Idempotency-Key — no payment was requested and none " +
+              "was taken, so you were not charged a second time",
+          },
+        },
+        200,
+      );
+    }
+  }
+
   let s: x402HTTPResourceServer;
   try {
     s = await server();
@@ -100,6 +140,38 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     );
   }
   if (!settlement.success) {
+    /*
+     * A payment that has already settled is not a failure, it is a retry.
+     *
+     * This is the half that works across server instances, because the chain
+     * is the shared memory rather than this process: a client that re-sends
+     * the SAME signed payment is telling us it never saw the answer, and the
+     * money has already moved. Refusing it would be keeping both the payment
+     * and the goods.
+     */
+    if (alreadySettled(settlement.errorReason)) {
+      try {
+        const { blueprint, meta, requests } = await runScan(asked);
+        return json(
+          {
+            asked,
+            blueprint,
+            read: { ...meta, requests },
+            payment: {
+              settled: true,
+              charged: false,
+              note:
+                "this payment had already settled, so the scan it bought is returned rather " +
+                "than an error; you were not charged again",
+            },
+          },
+          200,
+        );
+      } catch {
+        // fall through to the ordinary failure below
+      }
+    }
+
     return json(
       {
         error: "settlement-failed",
@@ -135,22 +207,28 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     what: `paid scan of ${blueprint.id}`,
   });
 
-  return json(
-    {
-      asked,
-      blueprint,
-      read: meta,
-      payment: {
-        payer,
-        amountTinybar: PRICE_TINYBAR,
-        asset: "0.0.0",
-        network: NETWORK,
-        transaction: settlement.transaction ?? null,
-        settled: true,
-      },
-      booked,
+  const body = {
+    asked,
+    blueprint,
+    read: meta,
+    payment: {
+      payer,
+      amountTinybar: PRICE_TINYBAR,
+      asset: "0.0.0",
+      network: NETWORK,
+      transaction: settlement.transaction ?? null,
+      settled: true,
+      charged: true,
     },
-    200,
-    settlement.headers,
-  );
+    booked,
+  };
+
+  // Kept against the key, so the retry above has something to hand back
+  // instead of taking a second payment. Stored after the work rather than
+  // before it: an answer that was never produced is not one worth replaying.
+  if (idem) {
+    remember(idem, { body, transaction: settlement.transaction ?? null, payer });
+  }
+
+  return json(body, 200, settlement.headers);
 }
