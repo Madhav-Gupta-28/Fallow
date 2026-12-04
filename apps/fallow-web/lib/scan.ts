@@ -54,12 +54,66 @@ async function network(mc: MirrorClient) {
 }
 
 /**
+ * Scans, held for half a minute.
+ *
+ * The node list cache above already survives between invocations — a live
+ * scan reports 10 mirror requests, not 13 — so the remaining cost is the
+ * ten reads themselves, from a function in Virginia, which no amount of
+ * local cleverness shortens.
+ *
+ * What it can avoid is reading the same account twice in the same minute,
+ * which is precisely what someone clicking between the examples and back
+ * does. Thirty seconds is well under the time any of these findings takes to
+ * change: a staking election is a deliberate act, and a reward lands once a
+ * day. The page still prints the timestamp it actually read, so a cached
+ * answer says when it was true rather than implying it is this instant.
+ *
+ * Bounded, because a module-level Map in a long-lived instance is a memory
+ * leak wearing a cache's clothes.
+ */
+const SCAN_TTL_MS = 30_000;
+const SCAN_CACHE_MAX = 64;
+const scans = new Map<string, { at: number; result: ScanResult }>();
+
+function cachedScan(key: string): ScanResult | null {
+  const hit = scans.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at >= SCAN_TTL_MS) {
+    scans.delete(key);
+    return null;
+  }
+  // Re-inserting makes the Map's insertion order a recency order, so the
+  // eviction below drops the least recently used rather than the oldest.
+  scans.delete(key);
+  scans.set(key, hit);
+  return hit.result;
+}
+
+function remember(key: string, result: ScanResult): void {
+  scans.set(key, { at: Date.now(), result });
+  while (scans.size > SCAN_CACHE_MAX) {
+    const oldest = scans.keys().next();
+    if (oldest.done) break;
+    scans.delete(oldest.value);
+  }
+}
+
+/**
  * Paste an id, get a blueprint. The whole product, in one function.
  *
  * No key, no wallet, no signature, no account of the caller's is touched. It
  * is all GET, which is what makes the free scan free to give away.
  */
 export async function runScan(rawId: string): Promise<ScanResult> {
+  const key = rawId.trim().toLowerCase();
+  const hit = cachedScan(key);
+  if (hit) return hit;
+  const fresh = await readScan(rawId);
+  remember(key, fresh);
+  return fresh;
+}
+
+async function readScan(rawId: string): Promise<ScanResult> {
   const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
 
   // What the id is, and what the network looks like, are independent
