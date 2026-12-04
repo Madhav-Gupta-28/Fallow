@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useState } from "react";
 import { Pairing } from "@/app/Pairing";
 import { connect, restore, signAndExecute, WC_PROJECT_ID, type Session } from "@/lib/wallet";
@@ -139,7 +141,7 @@ export function PayAndScan({ id }: { id: string }) {
           <a href={`https://hashscan.io/mainnet/transaction/${encodeURIComponent(phase.tx)}`}>
             See it on HashScan →
           </a>{" "}
-          It will appear in <a href="/books">Fallow&apos;s books</a> once the agent reconciles,
+          It will appear in <Link href="/books">Fallow&apos;s books</Link> once the agent reconciles,
           and it counts as external revenue only if you are not one of Fallow&apos;s own accounts
           — which the books declare.
         </p>

@@ -6,6 +6,7 @@ import { FixAction } from "./FixAction";
 import { PayAndScan } from "./PayAndScan";
 import { PayInjected } from "@/app/PayInjected";
 import { asked as questionsFor, TOTAL } from "@/lib/catalogue";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function ScanPage({ params }: Params) {
           <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>Nothing to survey.</h1>
           <p className="lede" style={{ marginTop: "1.2rem" }}>{err.detail.message}</p>
           <p style={{ marginTop: "1.4rem" }}>
-            <a className="btn" href="/">Try another id</a>
+            <Link className="btn" href="/">Try another id</Link>
           </p>
         </main>
       );
@@ -269,7 +270,7 @@ function Clear({ bp, meta }: { bp: Blueprint; meta: ReadMeta }) {
       </div>
       <p className="typed muted" style={{ fontSize: 13, marginTop: "0.8rem" }}>
         the other {TOTAL - all.length} apply to tokens, contracts and topics —{" "}
-        <a className="lnk" href="/checks">see all {TOTAL}</a>
+        <Link className="lnk" href="/checks">see all {TOTAL}</Link>
       </p>
     </section>
   );

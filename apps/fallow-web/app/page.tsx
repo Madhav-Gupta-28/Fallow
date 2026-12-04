@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { runScan } from "@/lib/scan";
 import { SurveyForm } from "./SurveyForm";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +11,12 @@ export const dynamic = "force-dynamic";
  * One idea, one number, one box to type in. The headline figure is scanned
  * from the chain on load rather than written here, so if the claim stops
  * being true the page stops making it.
+ *
+ * That scan used to block the whole page. Nothing above it needs the chain —
+ * the headline, the lede and the box someone came here to type in are all
+ * fixed text — and they were waiting on a mirror-node read to paint. The
+ * exhibit is suspended now, so the shell flushes first and the live figure
+ * arrives into a space already on screen.
  */
 
 type Flagship = { hbar: number; usd: number | null; rate: number; costed: number };
@@ -36,8 +44,7 @@ async function flagship(): Promise<Flagship | null> {
 const n = (x: number, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: max });
 
-export default async function Home() {
-  const live = await flagship();
+export default function Home() {
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
@@ -56,42 +63,10 @@ export default async function Home() {
 
       <SurveyForm placeholder="0.0.8428337" />
 
-      {live ? (
-        <section className="section">
-          <p className="kicker">
-            <span className="live-dot" /> &nbsp;EXHIBIT A · READ WHEN YOU OPENED THIS PAGE
-          </p>
-          <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
-            Here is one. Nothing about it looks wrong.
-          </h2>
+      <Suspense fallback={<ExhibitSkeleton />}>
+        <Exhibit />
+      </Suspense>
 
-          <div className="sheet sheet-pad" style={{ marginTop: "1.4rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
-            <div style={{ flex: "1 1 18rem" }}>
-              <p className="label muted">0.0.8428337 IS LOSING</p>
-              <p className="num" style={{ fontSize: "clamp(2.6rem,7vw,4.4rem)", lineHeight: 1, color: "var(--seal)", fontWeight: 700, margin: "0.4rem 0" }}>
-                {live.usd === null ? `${n(live.hbar)} ℏ` : `$${n(live.usd)}`}
-              </p>
-              <p className="typed muted" style={{ fontSize: 14, margin: 0 }}>
-                every year · {n(live.hbar)} HBAR at ${live.rate.toFixed(6)}
-              </p>
-            </div>
-            <div className="seal" style={{ ["--s" as string]: "150px" }}>
-              staked to
-              <big>node 2</big>
-              which no longer exists
-            </div>
-          </div>
-
-          <p style={{ marginTop: "1.3rem", maxWidth: "48ch" }}>
-            The balance is intact. The wallet says staked. A reward is shown as pending. The only
-            thing wrong is that the node it elected left Hedera&apos;s address book in{" "}
-            <strong>July 2025</strong>, and nothing anywhere says so.
-          </p>
-          <p>
-            <a className="lnk" href="/scan/0.0.8428337">See the full survey →</a>
-          </p>
-        </section>
-      ) : null}
 
       <section className="section">
         <p className="kicker">WHAT ELSE IT READS</p>
@@ -124,7 +99,7 @@ export default async function Home() {
           </table>
         </div>
         <p style={{ marginTop: "1rem" }}>
-          <a className="lnk" href="/checks">See all twenty-six →</a>
+          <Link className="lnk" href="/checks">See all twenty-six →</Link>
         </p>
       </section>
 
@@ -192,10 +167,68 @@ export default async function Home() {
           </div>
         </div>
         <p style={{ marginTop: "1.2rem" }}>
-          <a className="lnk" href="/how">How it works →</a> ·{" "}
-          <a className="lnk" href="/watch">Have it watched →</a>
+          <Link className="lnk" href="/how">How it works →</Link> ·{" "}
+          <Link className="lnk" href="/watch">Have it watched →</Link>
         </p>
       </section>
     </main>
+  );
+}
+
+/** The live figure, which is the only thing on this page that waits. */
+async function Exhibit() {
+  const live = await flagship();
+  if (!live) return null;
+  return (
+    <section className="section">
+        <p className="kicker">
+          <span className="live-dot" /> &nbsp;EXHIBIT A · READ WHEN YOU OPENED THIS PAGE
+        </p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
+          Here is one. Nothing about it looks wrong.
+        </h2>
+
+        <div className="sheet sheet-pad" style={{ marginTop: "1.4rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ flex: "1 1 18rem" }}>
+            <p className="label muted">0.0.8428337 IS LOSING</p>
+            <p className="num" style={{ fontSize: "clamp(2.6rem,7vw,4.4rem)", lineHeight: 1, color: "var(--seal)", fontWeight: 700, margin: "0.4rem 0" }}>
+              {live.usd === null ? `${n(live.hbar)} ℏ` : `$${n(live.usd)}`}
+            </p>
+            <p className="typed muted" style={{ fontSize: 14, margin: 0 }}>
+              every year · {n(live.hbar)} HBAR at ${live.rate.toFixed(6)}
+            </p>
+          </div>
+          <div className="seal" style={{ ["--s" as string]: "150px" }}>
+            staked to
+            <big>node 2</big>
+            which no longer exists
+          </div>
+        </div>
+
+        <p style={{ marginTop: "1.3rem", maxWidth: "48ch" }}>
+          The balance is intact. The wallet says staked. A reward is shown as pending. The only
+          thing wrong is that the node it elected left Hedera&apos;s address book in{" "}
+          <strong>July 2025</strong>, and nothing anywhere says so.
+        </p>
+        <p>
+          <Link className="lnk" href="/scan/0.0.8428337">See the full survey →</Link>
+        </p>
+      </section>
+  );
+}
+
+/** Space the exhibit will land in, so the page does not jump when it does. */
+function ExhibitSkeleton() {
+  return (
+    <section className="section" aria-busy="true">
+      <p className="kicker">
+        <span className="live-dot" /> &nbsp;EXHIBIT A · READING THE CHAIN
+      </p>
+      <div className="sheet sheet-pad" style={{ marginTop: "1.4rem" }}>
+        <div className="sk sk-line" style={{ width: "14rem" }} />
+        <div className="sk sk-fig" />
+        <div className="sk sk-line" style={{ width: "20rem", maxWidth: "100%" }} />
+      </div>
+    </section>
   );
 }

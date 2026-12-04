@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { GROUPS, TOTAL } from "@/lib/catalogue";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "What it checks — Fallow",
@@ -54,7 +55,7 @@ export default function Checks() {
       <section className="section">
         <div className="double-rule" style={{ marginBottom: "1.2rem" }} />
         <p>
-          <a className="btn btn-ink" href="/">Survey an id →</a>
+          <Link className="btn btn-ink" href="/">Survey an id →</Link>
         </p>
       </section>
     </main>

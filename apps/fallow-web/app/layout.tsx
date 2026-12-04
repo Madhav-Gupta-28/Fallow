@@ -40,6 +40,7 @@ const hand = Caveat({
 });
 import { Nav } from "./Nav";
 import { Mark } from "./Mark";
+import Link from "next/link";
 
 const NETWORK = (process.env["HEDERA_NETWORK"] ?? "testnet") === "mainnet" ? "mainnet" : "testnet";
 const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
@@ -59,10 +60,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="masthead">
           <div className="doc">
-            <a className="wordmark" href="/">
+            <Link className="wordmark" href="/">
               <Mark size={30} />
               <b>FALLOW.</b>
-            </a>
+            </Link>
             <Nav />
             <div className="double-rule" />
           </div>

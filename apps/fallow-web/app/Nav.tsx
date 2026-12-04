@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { usePathname } from "next/navigation";
 
 /**
@@ -24,9 +26,9 @@ export function Nav() {
   return (
     <nav className="nav">
       {PAGES.map(([href, label]) => (
-        <a key={href} href={href} aria-current={here(href) ? "page" : undefined}>
+        <Link key={href} href={href} aria-current={here(href) ? "page" : undefined}>
           {label}
-        </a>
+        </Link>
       ))}
       <span className="spacer" />
       <a href="https://hashscan.io/mainnet/topic/0.0.10975851">the topic ↗</a>

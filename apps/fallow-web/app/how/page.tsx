@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Diagram } from "./Diagram";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "How it works — Fallow",
@@ -95,7 +96,7 @@ export default function HowPage() {
           then fixed it — in that order, so the prediction is timestamped before the outcome.
         </p>
         <p style={{ marginTop: "1.3rem" }}>
-          <a className="btn" href="/books">Read its books</a>
+          <Link className="btn" href="/books">Read its books</Link>
         </p>
       </section>
     </main>
