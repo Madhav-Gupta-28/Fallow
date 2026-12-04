@@ -149,13 +149,46 @@ export async function GET(req: Request) {
     const credit = (best?.transfers ?? [])
       .filter((t) => t.account === AGENT)
       .reduce((a, t) => a + BigInt(Math.trunc(Number(t.amount ?? 0))), 0n);
+
+    if (best?.result !== "SUCCESS") {
+      return json(
+        { error: "not-paid", message: `that transaction did not succeed (${best?.result ?? "unknown"})` },
+        402,
+      );
+    }
+
+    /*
+     * A payment to yourself is not a payment, and it does not look like a
+     * failed one either.
+     *
+     * Hedera nets each account once per transfer list, so when the agent
+     * pays the agent the debit and the credit cancel and all that survives
+     * is the fee — a negative number where a price was expected. Reporting
+     * that arithmetic to somebody who has just imported the wrong key into
+     * their wallet is useless, and it is the single easiest mistake to make
+     * here, because the agent's key is the one lying around during
+     * development.
+     */
+    if (credit < 0n) {
+      return json(
+        {
+          error: "paid-yourself",
+          message:
+            `that transaction was sent from ${AGENT} to ${AGENT} — the agent's own account. ` +
+            `A transfer to yourself nets to nothing and only the fee of ${-credit} tinybar is left, ` +
+            `which is why the figure is negative. Switch your wallet to a different account and pay again.`,
+        },
+        402,
+      );
+    }
+
     return json(
       {
         error: "not-paid",
         message:
-          best?.result !== "SUCCESS"
-            ? `that transaction did not succeed (${best?.result ?? "unknown"})`
-            : `that transaction credited ${credit} tinybar to ${AGENT}, and the price is ${PRICE}`,
+          credit === 0n
+            ? `that transaction did not pay ${AGENT} anything; the price is ${PRICE} tinybar`
+            : `that transaction paid ${AGENT} ${credit} tinybar and the price is ${PRICE}`,
       },
       402,
     );
@@ -176,6 +209,14 @@ export async function GET(req: Request) {
     .filter((t) => t.account !== AGENT && Number(t.amount ?? 0) < 0)
     .sort((a, b) => Number(a.amount ?? 0) - Number(b.amount ?? 0))[0]?.account;
 
+  // Delivered either way — the work was paid for. But a payer we have
+  // declared as one of our own is not a counterparty, and the page should
+  // say so rather than let a reader assume otherwise from silence.
+  const SELF = new Set(
+    (process.env["FALLOW_SELF_ACCOUNTS"] ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+  );
+  const external = payer !== undefined && !SELF.has(payer);
+
   try {
     const { blueprint, meta, requests } = await runScan(id);
     return json({
@@ -183,6 +224,7 @@ export async function GET(req: Request) {
         transaction: normalised,
         payer: payer ?? null,
         tinybar: String(PRICE),
+        external,
         consensusTimestamp: paid.consensus_timestamp,
         verifiedAgainst: "the mirror node, not this request",
       },

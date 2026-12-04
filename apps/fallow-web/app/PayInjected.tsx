@@ -70,6 +70,29 @@ export function PayInjected({
           return;
         }
 
+        /*
+         * Refuse to let somebody pay themselves.
+         *
+         * Hedera nets each account once per transfer list, so a transfer
+         * from the agent to the agent leaves only the fee behind and the
+         * claim afterwards reports a negative credit — arithmetic that is
+         * true and useless. It is also the easiest mistake to make here,
+         * because the agent's own key is the one lying around while this is
+         * being built, and it costs a real fee to discover.
+         *
+         * Compared lowercased: a wallet may hand back a checksummed address
+         * and the mirror node always answers in lower case.
+         */
+        if (from.toLowerCase() === String(p.evm.payTo).toLowerCase()) {
+          setPhase({
+            s: "error",
+            why:
+              "That wallet is on the account being paid — you would be paying yourself, " +
+              "which nets to nothing and still costs a fee. Switch to a different account.",
+          });
+          return;
+        }
+
         const tinybar = BigInt(p.evm.tinybar);
         setPhase({ s: "paying", hbar: (Number(tinybar) / 1e8).toFixed(8) });
         const hash = await payTinybar(w, from, p.evm.payTo, tinybar);
