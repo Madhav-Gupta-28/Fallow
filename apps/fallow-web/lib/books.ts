@@ -214,9 +214,18 @@ async function computeBooks(): Promise<BooksView> {
    */
   let reconciliation: Reconciliation | null = null;
   let payersToJudge: PayerNote[] = [];
+  /*
+   * What the chain says was spent, kept for the solvency figures.
+   *
+   * Left undefined when the reconciliation cannot be computed, so
+   * sustainability() falls back to the COST records and says so, rather than
+   * reporting a smaller cost because a mirror read failed.
+   */
+  let chainSpent: bigint | undefined;
   if (AGENT) {
     try {
       const r = await reconcileCosts(mc, AGENT, books, 10, SELF);
+      chainSpent = r.spentTinybar;
       const revenue = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
 
       // Margin in whole-number multiples, to two decimals, computed in bigint
@@ -279,7 +288,7 @@ async function computeBooks(): Promise<BooksView> {
     balanceTinybar: balance.toString(),
     balanceStale,
     books,
-    solvency: sustainability(books, balance),
+    solvency: sustainability(books, balance, undefined, chainSpent),
     measured: measuredUnitCost(books),
     ordering: orderingProblems(replay.records),
     unreadable: replay.unreadable,

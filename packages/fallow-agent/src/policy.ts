@@ -155,9 +155,29 @@ export function sustainability(
   books: Books,
   balanceTinybar: bigint,
   policy: SpendPolicy = DEFAULT_SPEND_POLICY,
+  /**
+   * What the chain says was spent, when it is known.
+   *
+   * Cost was read from the COST records, which is the ledger reporting on
+   * itself. Those records were written by an earlier reconciler that counted
+   * differently, and they claim 286,106,687 where the chain shows
+   * 187,726,639 — thirty-seven transactions against the thirty-four that
+   * exist. The records overstate, so the agent read as less profitable than
+   * it is, which is the direction nobody thinks to audit.
+   *
+   * Fallow's entire argument is that the chain is the authority and a figure
+   * nobody re-checks drifts away from it. Taking the ledger's word over the
+   * chain's, on this page of all pages, was the one place that argument was
+   * not being applied. When a reconciliation is available its figure wins,
+   * and the evidence line says which source it came from, so the two can
+   * still be compared rather than quietly merged.
+   */
+  chainSpentTinybar?: bigint,
 ): Sustainability {
   const revenue = sum(books.revenueByAsset);
-  const cost = sum(books.costByAsset);
+  const booked = sum(books.costByAsset);
+  const cost = chainSpentTinybar ?? booked;
+  const costSource = chainSpentTinybar === undefined ? "the topic" : "the chain";
   const external = sum(books.externalRevenueByAsset);
   const netT = revenue - cost;
   const spendable = balanceTinybar > policy.floorTinybar
@@ -168,7 +188,7 @@ export function sustainability(
       id: "earns-and-spends",
       requirement: "Own Hedera account that earns and spends",
       met: revenue > 0n && cost > 0n,
-      evidence: `${revenue} tinybar received, ${cost} tinybar paid, from the topic`,
+      evidence: `${revenue} tinybar received, ${cost} tinybar paid, from ${costSource}`,
     },
     {
       id: "external-revenue",
@@ -182,7 +202,7 @@ export function sustainability(
       id: "own-input-paid",
       requirement: "Pays for at least one of its own inputs",
       met: cost > 0n,
-      evidence: cost > 0n ? `${cost} tinybar of COST records` : "nothing paid out yet",
+      evidence: cost > 0n ? `${cost} tinybar paid, measured on ${costSource}` : "nothing paid out yet",
     },
     {
       id: "ledger-on-hashscan",
@@ -197,7 +217,7 @@ export function sustainability(
       requirement: "Keeps running without top-ups",
       met: netT >= 0n && revenue > 0n,
       evidence: revenue > 0n
-        ? `revenue ${revenue} against cost ${cost}, net ${netT} tinybar`
+        ? `revenue ${revenue} against cost ${cost} measured on ${costSource}, net ${netT} tinybar`
         : "no revenue yet, so nothing is covering the costs",
     },
   ];
