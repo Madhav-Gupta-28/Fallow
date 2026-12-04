@@ -28,3 +28,7 @@ export {
   type MeasuredCost, type Qualification, type SpendDecision, type SpendPolicy,
   type Stance, type Sustainability,
 } from "./policy.ts";
+export {
+  buyCompletion, inventedNumbers, permittedNumbers, EXPLAIN_SYSTEM, InferenceRefused,
+  type InferenceSeller, type Purchased,
+} from "./inference.ts";
