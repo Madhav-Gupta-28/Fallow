@@ -240,7 +240,7 @@ p { margin: 0 0 0.9em; }
 /* ------------------------------------------------------------ chrome */
 
 header.masthead { padding-top: 2.1rem; }
-.wordmark { display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap; text-decoration: none; color: var(--ink); }
+.wordmark { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: var(--ink); }
 .wordmark b { font: 800 2.1rem/1 var(--font-serif); letter-spacing: -0.01em; }
 .nav { display: flex; gap: 1.6rem; align-items: baseline; flex-wrap: wrap; margin: 0.9rem 0 0.7rem; }
 .nav a { font: 400 15px/1 var(--font-mono); color: var(--link); text-decoration: underline; text-underline-offset: 3px; }

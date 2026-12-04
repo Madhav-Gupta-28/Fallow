@@ -85,21 +85,23 @@ export default async function WatchPage() {
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
-      <p className="kicker">WATCH · HEDERA MAINNET · READ JUST NOW</p>
+      <p className="kicker">WATCH · HEDERA MAINNET</p>
 
-      <h1 style={{ marginTop: "0.8rem", maxWidth: "17ch" }}>
-        A node can quietly pay you <span className="hl">half</span>.
+      <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>
+        You were fine last month. <span className="hl">The ledger moved.</span>
       </h1>
 
-      <p className="lede" style={{ marginTop: "1.3rem" }}>
-        Your wallet still says staked. A reward still arrives. It is simply smaller, and nothing
-        tells you.
+      <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
+        A node fills up and starts paying less. A reward ages past the point it can be claimed. An
+        approval outlives the thing it was for. Nothing in your wallet changes when any of that
+        happens — so Fallow reads your account every day and writes to you only when the answer
+        does.
       </p>
 
       {worst && (
         <div className="sheet sheet-pad" style={{ marginTop: "1.8rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
           <div style={{ flex: "1 1 19rem" }}>
-            <p className="label muted">RIGHT NOW, THE WORST OF THEM</p>
+            <p className="label muted">TODAY&apos;S EXAMPLE · A NODE THAT FILLED UP</p>
             <p style={{ fontSize: "1.9rem", lineHeight: 1.15, fontWeight: 700, margin: "0.5rem 0" }}>
               {worst.who}&apos;s node pays{" "}
               <span className="num" style={{ color: "var(--seal)" }}>
@@ -120,13 +122,14 @@ export default async function WatchPage() {
       )}
 
       <section className="section">
-        <p className="kicker">SCHEDULE B · EVERY NODE UNDER THE CAP</p>
+        <p className="kicker">SCHEDULE B · ONE THING THAT MOVED THIS WEEK</p>
         <h2 style={{ marginTop: "0.7rem" }}>
           {n(d.totalStaked)} HBAR is earning less than it should.
         </h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
-          {n(d.totalForgone)} HBAR a year, between the holders on them. Which nodes these are
-          changes as stake moves.
+          {n(d.totalForgone)} HBAR a year between those holders — and not one of them did anything
+          wrong. The nodes filled up. Which nodes these are changes as stake moves, which is the
+          whole reason a one-off survey is not enough.
         </p>
 
         <div className="table-wrap" style={{ marginTop: "1.3rem" }}>
@@ -168,8 +171,9 @@ export default async function WatchPage() {
           Pay once. <span className="hl">Get told.</span>
         </h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
-          {priceHbar} HBAR for thirty days. Fallow checks daily and writes to you only when
-          something changes — a subscriber told the same true thing every day stops reading.
+          {priceHbar} HBAR for thirty days — about three cents. Checked daily against all
+          twenty-six faults, not only staking. You hear from us when something changes and not
+          otherwise, because a subscriber told the same true thing every day stops reading.
         </p>
         <WatchBuy priceHbar={priceHbar} />
         <div style={{ marginTop: "0.9rem" }}>

@@ -1,98 +1,98 @@
 import type { Metadata } from "next";
+import { Diagram } from "./Diagram";
 
 export const metadata: Metadata = {
   title: "How it works — Fallow",
-  description: "Three things Fallow does, and the one thing it cannot do.",
+  description: "One picture: Fallow reads the ledger, prices what it finds, and hands you an unsigned transaction.",
 };
 
 /**
- * How it works, in as few words as the thing allows.
+ * One diagram, and almost nothing else.
  *
- * Three clauses and one exclusion. Everything else about the mechanism lives
- * in the repository, because a page that explains everything is a page nobody
- * finishes.
+ * The version this replaced said the same thing in three paragraphs, and
+ * three paragraphs is a thing people skim. What survives it is the table of
+ * what cannot happen, because an exclusion is the one claim a drawing cannot
+ * make on its own.
  */
 export default function HowPage() {
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
-      <p className="kicker">HOW IT WORKS · THREE CLAUSES</p>
-      <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>
-        Read the ledger. <span className="hl">Do the sums.</span> Hand you the fix.
+      <p className="kicker">HOW IT WORKS</p>
+
+      <h1 style={{ marginTop: "0.8rem", maxWidth: "15ch" }}>
+        Read the ledger. Price it. <span className="hl">Hand it over.</span>
       </h1>
-      <p className="lede" style={{ marginTop: "1.3rem" }}>
-        That is all of it. No oracle, no price feed, no model guessing.
+
+      <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
+        No oracle, no price feed, no model guessing. Integer arithmetic over fields anyone can
+        fetch — and the one transaction at the end is yours to sign or refuse.
       </p>
 
+      <Diagram />
+
       <section className="section">
-        <div className="clause">
-          <div className="no">§1</div>
-          <div className="body">
-            <h3>READ</h3>
-            <p>
-              Fallow asks Hedera&apos;s public mirror node what your account has elected, what the
-              nodes are paying, and what you are owed. Those reads are free and nothing is signed,
-              which is why the survey costs you nothing.
-            </p>
-          </div>
-        </div>
-
-        <div className="clause">
-          <div className="no">§2</div>
-          <div className="body">
-            <h3>COUNT</h3>
-            <p>
-              Every figure is arithmetic over fields a machine can check. Your balance, times the
-              rate your node pays, against the rate the best node pays. Each finding prints the
-              field it was decided from, so you can disagree with the ledger rather than with us.
-            </p>
-          </div>
-        </div>
-
-        <div className="clause">
-          <div className="no">§3</div>
-          <div className="body">
-            <h3>HAND OVER</h3>
-            <p>
-              Fallow builds the transaction that fixes it and gives it to you{" "}
-              <span className="hl">unsigned</span>. Your wallet signs it, or you walk away. The
-              transaction changes one field and nothing else, and it costs about two hundredths of
-              a cent.
-            </p>
-          </div>
+        <p className="kicker">THE THREE READINGS</p>
+        <div className="table-wrap" style={{ marginTop: "1.1rem" }}>
+          <table className="ledger">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>What happens</th>
+                <th className="num">Costs you</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="typed">READ</td>
+                <td>Hedera&apos;s mirror node is asked what your account has elected, what the nodes pay, and what you are owed.</td>
+                <td className="num">nothing</td>
+              </tr>
+              <tr>
+                <td className="typed">PRICE</td>
+                <td>Each fault becomes a figure in dollars a year, printed beside the field it was decided from.</td>
+                <td className="num">nothing</td>
+              </tr>
+              <tr>
+                <td className="typed">HAND OVER</td>
+                <td>The fix is built and given to you unsigned. It changes one field and nothing else.</td>
+                <td className="num">~$0.0002</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
       <section className="section">
-        <p className="kicker">EXCLUSION · THE ONLY ONE</p>
-        <h2 style={{ marginTop: "0.7rem" }}>
-          It can never <span className="struck">take your money</span>.
+        <p className="kicker" style={{ color: "var(--seal)" }}>EXCLUSIONS · ALL OF THEM</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "18ch" }}>
+          Four things it <span className="struck">does not do</span>.
         </h2>
-        <p className="lede lede-wide" style={{ marginTop: "1.1rem" }}>
-          A staking field is settable only by a transaction carrying your account&apos;s own
-          signature. Fallow holds no key of yours. That is not a promise we are making — it is a
-          fact about Hedera that no amount of bad behaviour on our side could get around.
-        </p>
-        <div className="grid-2" style={{ marginTop: "1.4rem" }}>
+        <div className="grid-2" style={{ marginTop: "1.3rem" }}>
           <div>
-            <p className="label">WHAT IT CAN DO</p>
-            <p style={{ margin: "0.5rem 0 0" }}>Read your account. Tell you what it costs you.</p>
+            <span className="stamp">excluded</span>
+            <p style={{ marginTop: "0.8rem" }}><strong>Custody.</strong> It holds no key of yours. A staking field is settable only by your own signature.</p>
           </div>
           <div>
-            <p className="label" style={{ color: "var(--seal)" }}>WHAT IT CANNOT DO</p>
-            <p style={{ margin: "0.5rem 0 0" }}>
-              Move one tinybar, approve a spender, or sign anything at all.
-            </p>
+            <span className="stamp">excluded</span>
+            <p style={{ marginTop: "0.8rem" }}><strong>Advice.</strong> It prices what the ledger says. What you do about it is yours.</p>
+          </div>
+          <div>
+            <span className="stamp">excluded</span>
+            <p style={{ marginTop: "0.8rem" }}><strong>A view of the future.</strong> Every figure is today&apos;s rate on today&apos;s balance.</p>
+          </div>
+          <div>
+            <span className="stamp">excluded</span>
+            <p style={{ marginTop: "0.8rem" }}><strong>Completeness.</strong> The total sums costed faults only, so it understates.</p>
           </div>
         </div>
       </section>
 
       <section className="section">
-        <p className="kicker">ONE MORE THING</p>
-        <h2 style={{ marginTop: "0.7rem" }}>It surveys itself, too.</h2>
-        <p className="lede lede-wide" style={{ marginTop: "1.1rem" }}>
-          Fallow&apos;s own treasury was unstaked. It published that finding to a public Hedera
-          topic, then fixed it — in that order. Its books are a reduction over the same topic, and
-          they print their own gaps.
+        <p className="kicker">AND ON ITSELF</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "19ch" }}>It ran the survey on its own treasury first.</h2>
+        <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
+          Fallow&apos;s account was unstaked. It published that finding to a public Hedera topic,
+          then fixed it — in that order, so the prediction is timestamped before the outcome.
         </p>
         <p style={{ marginTop: "1.3rem" }}>
           <a className="btn" href="/books">Read its books</a>

@@ -48,15 +48,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
-      <p className="kicker">SURVEY · HEDERA MAINNET · FREE TO READ</p>
+      <p className="kicker">HEDERA MAINNET</p>
 
-      <h1 style={{ marginTop: "0.8rem", maxWidth: "19ch" }}>
-        Your HBAR says <span className="hl">staked</span>. It may be earning nothing.
+      <h1 style={{ marginTop: "0.8rem", maxWidth: "18ch" }}>
+        Your wallet shows a balance. Not <span className="hl">what it costs you</span>.
       </h1>
 
-      <p className="lede" style={{ marginTop: "1.4rem" }}>
-        Paste a Hedera id. Fallow tells you what it loses a year, and shows the ledger reading
-        behind every number.
+      <p className="lede lede-wide" style={{ marginTop: "1.4rem" }}>
+        Paste any Hedera id. Fallow reads the public ledger for twenty-six faults — a node that
+        stopped paying, a reward about to expire, a standing approval nobody revoked, a token that
+        can be frozen — prices each one in dollars a year against the field it read, and hands you
+        the transaction that fixes it, unsigned.
       </p>
 
       <form action={go} style={{ display: "flex", gap: "0.9rem", flexWrap: "wrap", alignItems: "center", marginTop: "1.6rem" }}>
@@ -86,9 +88,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
       {live ? (
         <section className="section">
           <p className="kicker">
-            <span className="live-dot" /> &nbsp;EXHIBIT A · ONE ACCOUNT, READ JUST NOW
+            <span className="live-dot" /> &nbsp;EXHIBIT A · READ WHEN YOU OPENED THIS PAGE
           </p>
-          <h2 style={{ marginTop: "0.7rem" }}>This one loses a house deposit a year.</h2>
+          <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
+            Here is one. Nothing about it looks wrong.
+          </h2>
 
           <div className="sheet sheet-pad" style={{ marginTop: "1.4rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ flex: "1 1 18rem" }}>
@@ -107,9 +111,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
             </div>
           </div>
 
-          <p style={{ marginTop: "1.3rem", maxWidth: "46ch" }}>
-            Its wallet says staked. Node 2 left Hedera&apos;s address book, so the reward is zero
-            and has been since <strong>July 2025</strong>. Nobody told them.
+          <p style={{ marginTop: "1.3rem", maxWidth: "48ch" }}>
+            The balance is intact. The wallet says staked. A reward is shown as pending. The only
+            thing wrong is that the node it elected left Hedera&apos;s address book in{" "}
+            <strong>July 2025</strong>, and nothing anywhere says so.
           </p>
           <p>
             <a className="lnk" href="/scan/0.0.8428337">See the full survey →</a>
@@ -119,7 +124,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
 
       <section className="section">
         <p className="kicker">SCHEDULE A · THE WHOLE LEDGER, COUNTED</p>
-        <h2 style={{ marginTop: "0.7rem" }}>It is not one account.</h2>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "21ch" }}>
+          It is not one account, and it is not an accident.
+        </h2>
 
         <div className="table-wrap" style={{ marginTop: "1.3rem" }}>
           <table className="ledger">
@@ -160,6 +167,38 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           The whole network fixes 115 a day. It is not cost, and it is not laziness —{" "}
           <strong>nobody is told.</strong>
         </p>
+      </section>
+
+      <section className="section">
+        <p className="kicker">WHAT ELSE IT READS</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
+          Staking is six of the twenty-six.
+        </h2>
+        <div className="table-wrap" style={{ marginTop: "1.2rem" }}>
+          <table className="ledger">
+            <thead>
+              <tr><th>It also asks</th><th>Because</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Who can move your tokens without asking?</td>
+                <td className="muted">an approval outlives the thing it was for</td>
+              </tr>
+              <tr>
+                <td>Can anything you hold be frozen, or paused?</td>
+                <td className="muted">someone else still holds that key</td>
+              </tr>
+              <tr>
+                <td>Does a token take a cut when you send it?</td>
+                <td className="muted">and can that cut be raised later</td>
+              </tr>
+              <tr>
+                <td>Are rewards you earned about to expire?</td>
+                <td className="muted">Hedera keeps 365 periods, then they are gone</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="section">

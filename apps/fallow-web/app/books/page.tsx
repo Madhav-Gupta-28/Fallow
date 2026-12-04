@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { readBooks } from "@/lib/books";
+import { Flow } from "./Flow";
 
 export const dynamic = "force-dynamic";
 
@@ -37,9 +38,10 @@ export default async function BooksPage() {
         The surveyor <span className="hl">surveys itself</span>.
       </h1>
 
-      <p className="lede" style={{ marginTop: "1.3rem" }}>
-        Every figure here is replayed from a public Hedera topic and checked against the chain —
-        including the parts that do not flatter us.
+      <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
+        An agent that cannot pay for itself is a tool. Every figure below is replayed from a
+        public Hedera topic and checked against the chain — including the parts that do not
+        flatter us.
       </p>
 
       {v.live ? (
@@ -75,7 +77,13 @@ export default async function BooksPage() {
             Setting up is paid once. <span className="hl">Working is paid per job.</span>
           </h2>
 
-          <div className="grid-2" style={{ marginTop: "1.3rem" }}>
+          <Flow
+            setupTinybar={r.setupTinybar}
+            operatingTinybar={r.operatingTinybar}
+            revenueTinybar={String(s.revenueTinybar)}
+          />
+
+          <div className="grid-2" style={{ marginTop: "1.6rem" }}>
             <div>
               <p className="label muted">ONE-OFF SETUP</p>
               <p className="num" style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0.4rem 0 0.3rem" }}>{hbar(r.setupTinybar)} ℏ</p>
@@ -103,10 +111,9 @@ export default async function BooksPage() {
           </div>
 
           <p className="why" style={{ marginTop: "1.2rem" }}>
-            <b>Why this is not the 33× the unit costs imply.</b> 33× is one call&apos;s revenue
-            against the single message that records it. The figure above is all revenue against{" "}
-            <em>every</em> operating transaction actually paid for. It is lower, and it is the one
-            anybody can recompute.
+            <b>Not the 33× the unit costs imply.</b> 33× is one call&apos;s revenue against the
+            single message recording it. This is all revenue against <em>every</em> operating
+            transaction actually paid for — lower, and the one anybody can recompute.
           </p>
         </section>
       )}

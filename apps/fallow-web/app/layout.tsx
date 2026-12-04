@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Nav } from "./Nav";
+import { Mark } from "./Mark";
 
 const NETWORK = (process.env["HEDERA_NETWORK"] ?? "testnet") === "mainnet" ? "mainnet" : "testnet";
 const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
@@ -23,10 +24,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="masthead">
           <div className="doc">
             <a className="wordmark" href="/">
+              <Mark size={30} />
               <b>FALLOW.</b>
-              <span className="typed lnk" style={{ fontSize: 15 }}>
-                {AGENT || "the agent"} ↗
-              </span>
             </a>
             <Nav />
             <div className="double-rule" />
