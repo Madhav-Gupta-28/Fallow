@@ -71,7 +71,36 @@ export class NoProjectId extends Error {
 async function getClient(): Promise<SignClient> {
   if (client) return client;
   if (!WC_PROJECT_ID) throw new NoProjectId();
-  const { default: SignClientCtor } = await import("@walletconnect/sign-client");
+  /*
+   * The constructor is not the default export, whatever the docs imply.
+   *
+   * `@walletconnect/sign-client` 2.17.2 ships CJS with no `exports` map, so
+   * what `await import()` hands back depends on who is doing the interop.
+   * Under Node ESM the namespace carries `SignClient` as a function and
+   * `default.init` is undefined; a bundler may instead put the class on
+   * `default.default`, or on `default` itself. Destructuring `{ default: X }`
+   * and calling `X.init` — the shape every example shows — threw
+   * "SignClient.init is not a function" and would have done so on the first
+   * click of Connect, in a code path no build step and no type check can
+   * reach.
+   *
+   * So the constructor is looked for rather than assumed, and if none of the
+   * three shapes holds the failure says what it actually was.
+   */
+  const mod = (await import("@walletconnect/sign-client")) as unknown as {
+    SignClient?: { init(a: unknown): Promise<unknown> };
+    default?: { init?(a: unknown): Promise<unknown>; default?: { init(a: unknown): Promise<unknown> } };
+  };
+  const SignClientCtor =
+    mod.SignClient ??
+    mod.default?.default ??
+    (typeof mod.default?.init === "function" ? (mod.default as { init(a: unknown): Promise<unknown> }) : undefined);
+  if (!SignClientCtor) {
+    throw new Error(
+      "the WalletConnect client could not be found on the module — its export shape has changed",
+    );
+  }
+
   client = (await SignClientCtor.init({
     projectId: WC_PROJECT_ID,
     metadata: {

@@ -1,0 +1,173 @@
+import {
+  AccountId, Client, Hbar, TransactionId, TransferTransaction,
+} from "@hiero-ledger/sdk";
+import { decodePaymentRequiredHeader } from "@x402/core/http";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The payment transaction a browser wallet can sign.
+ *
+ * Paying for a scan over x402 means signing a Hedera transfer. Doing that in
+ * the browser the obvious way needs the Hedera SDK there, which is megabytes
+ * and pulls in the dependency conflict this project has been avoiding all
+ * along. So the transaction is built here, where the SDK already lives, and
+ * the browser only ever handles base64 bytes and hands them to a wallet.
+ *
+ * The shape is not guessed. A payload built by `@x402/hedera` with a real key
+ * was decoded field by field and this reproduces it exactly: the transaction
+ * id's payer is the **facilitator**, not the buyer, because the facilitator
+ * pays the Hedera fee and submits; every node account gets its own signed
+ * variant, so the facilitator may submit to whichever answers; and the fee
+ * ceiling is one HBAR. Comparing the two, every field matched.
+ *
+ * Nothing here is signed and no key is held. What comes back is worth nothing
+ * until the holder's wallet signs it, and it can only ever move the amount it
+ * names, to the account it names.
+ */
+
+const json = (b: unknown, status = 200) =>
+  Response.json(b, { status, headers: { "cache-control": "no-store" } });
+
+const ID = /^\d{1,10}\.\d{1,10}\.\d{1,10}$/;
+
+export async function POST(req: Request) {
+  let body: { id?: string; buyer?: string };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return json({ error: "bad-request", message: "expected a JSON body" }, 400);
+  }
+
+  const id = String(body.id ?? "").trim();
+  const buyer = String(body.buyer ?? "").trim();
+  if (!id) return json({ error: "bad-request", message: "which id should be scanned?" }, 400);
+  if (!ID.test(buyer)) {
+    return json(
+      { error: "bad-buyer", message: `${JSON.stringify(buyer)} is not a Hedera account id` },
+      400,
+    );
+  }
+
+  // Ask our own paid route what it wants, rather than restating the price
+  // here. A price written in two places is a price that will disagree with
+  // itself, and the quote the buyer signs must be the one the server checks.
+  const origin = new URL(req.url).origin;
+  const resourceUrl = `${origin}/api/v1/scan/${encodeURIComponent(id)}`;
+  const probe = await fetch(resourceUrl, { cache: "no-store" });
+  if (probe.status !== 402) {
+    return json(
+      { error: "not-payable", message: `the scan route answered ${probe.status}, not 402` },
+      502,
+    );
+  }
+  const header = probe.headers.get("payment-required") ?? probe.headers.get("PAYMENT-REQUIRED");
+  if (!header) return json({ error: "no-quote", message: "the 402 carried no quote" }, 502);
+
+  const required = decodePaymentRequiredHeader(header);
+  // HBAR, deliberately. A browser wallet holds HBAR; expecting a stranger to
+  // hold an associated USDC balance before they can pay three cents is how a
+  // payment flow gets abandoned.
+  const accept =
+    required.accepts.find((a) => String(a.asset) === "0.0.0" && String(a.network).startsWith("hedera")) ??
+    required.accepts[0];
+  if (!accept) return json({ error: "no-quote", message: "the 402 quoted nothing payable" }, 502);
+
+  const feePayer = String((accept.extra as { feePayer?: string } | undefined)?.feePayer ?? "");
+  if (!ID.test(feePayer)) {
+    return json({ error: "no-fee-payer", message: "the quote named no facilitator fee payer" }, 502);
+  }
+
+  let nodes: AccountId[];
+  try {
+    nodes = await nodeAccounts();
+  } catch (err) {
+    return json(
+      { error: "upstream", message: err instanceof Error ? err.message : String(err) },
+      502,
+    );
+  }
+
+  const amount = Hbar.fromTinybars(Number(accept.amount));
+  const tx = new TransferTransaction()
+    .addHbarTransfer(AccountId.fromString(buyer), amount.negated())
+    .addHbarTransfer(AccountId.fromString(String(accept.payTo)), amount)
+    .setTransactionId(TransactionId.generate(AccountId.fromString(feePayer)))
+    .setNodeAccountIds(nodes)
+    .setMaxTransactionFee(new Hbar(1))
+    .freeze();
+
+  return json({
+    /** base64 TransactionList, unsigned — hand straight to hedera_signTransaction. */
+    transactionList: Buffer.from(tx.toBytes()).toString("base64"),
+    /** Echoed back so the browser can assemble the payload without restating it. */
+    x402Version: required.x402Version ?? 2,
+    accepted: accept,
+    resource: required.resource,
+    resourceUrl,
+    human: {
+      amountTinybar: String(accept.amount),
+      amountHbar: amount.toString(),
+      payTo: String(accept.payTo),
+      buyer,
+      feePaidBy: feePayer,
+      nodes: nodes.length,
+      signed: false,
+    },
+  });
+}
+
+/**
+ * Every node account the facilitator might submit to, and no others.
+ *
+ * The buyer signs one variant per node, so a node missing here is a node the
+ * payment cannot go through. Erring wide looked free and is not: signing for
+ * 0.0.52 — node 49, Apex in Strasbourg, live and fully staked in the mirror
+ * node's address book — made the facilitator reject the whole payload with
+ * `invalid_exact_hedera_payload_preflight_failed`. The Hedera SDK's built-in
+ * mainnet map carries 30 node accounts and has not caught up with that one,
+ * and the facilitator validates against the same map.
+ *
+ * So this is the intersection: live according to the chain, and known to the
+ * SDK the counterparty is running. Taking the SDK's list alone would pin a
+ * constant that silently rots, which is the failure this whole project is
+ * about; taking the chain's alone breaks the payment. The intersection is
+ * both current and acceptable, and when the two disagree the chain decides
+ * what is live while the SDK decides what can be addressed.
+ */
+async function nodeAccounts(): Promise<AccountId[]> {
+  const client = Client.forName(
+    (process.env["HEDERA_NETWORK"] ?? "mainnet") === "testnet" ? "testnet" : "mainnet",
+  );
+  const addressable = new Set(Object.values(client.network as Record<string, unknown>).map(String));
+  client.close();
+
+  const base =
+    process.env["FALLOW_MIRROR"] ?? "https://mainnet-public.mirrornode.hedera.com/api/v1";
+  const out: string[] = [];
+  let path: string | null = "/network/nodes?limit=25";
+  for (let page = 0; path && page < 4; page++) {
+    const res: Response = await fetch(`${base}${path}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`the mirror node answered ${res.status} for the address book`);
+    const b = (await res.json()) as {
+      nodes?: { node_account_id?: string; deleted?: boolean }[];
+      links?: { next?: string | null };
+    };
+    const batch = b.nodes ?? [];
+    if (batch.length === 0) break;
+    for (const n of batch) {
+      if (n.deleted) continue;
+      if (n.node_account_id) out.push(n.node_account_id);
+    }
+    const next = b.links?.next ?? null;
+    path = next ? next.replace(/^\/api\/v1/, "") : null;
+  }
+  if (out.length === 0) throw new Error("the address book came back empty");
+  const usable = out.filter((a) => addressable.has(a));
+  if (usable.length === 0) {
+    throw new Error(
+      `none of the ${out.length} live nodes is in the SDK's network map, so nothing could be signed for`,
+    );
+  }
+  return usable.map((a) => AccountId.fromString(a));
+}
