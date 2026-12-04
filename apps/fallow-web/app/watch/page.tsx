@@ -3,6 +3,7 @@ import { activeWatches, replayTopic } from "@fallow/agent";
 import { MAINNET_MIRROR, MirrorClient, networkFromChain } from "@fallow/mirror";
 import { rewardCap } from "@fallow/core";
 import { WatchBuy } from "./WatchBuy";
+import { PayInjected } from "@/app/PayInjected";
 
 export const dynamic = "force-dynamic";
 
@@ -175,6 +176,9 @@ export default async function WatchPage() {
         not otherwise, because a subscriber told the same true thing every day stops reading.
       </p>
       <WatchBuy priceHbar={priceHbar} />
+      <div style={{ marginTop: "0.8rem" }}>
+        <PayInjected id="0.0.8428337" product="watch" label="Or pay with a browser wallet" />
+      </div>
 
       <h2 style={{ marginTop: "2.5rem" }}>What is being watched</h2>
       {w.rows.length === 0 ? (

@@ -126,9 +126,31 @@ export async function POST(req: Request) {
     .setTransactionMemo(walletMode ? `fallow:${product}:${id}` : "")
     .freeze();
 
+  /*
+   * The payee's EVM address, for a buyer paying through an injected wallet.
+   *
+   * It is read from the mirror node rather than derived. An account with an
+   * ECDSA key has an alias, and its EVM address is that alias — not the
+   * long-zero form of its id. Paying the long-zero address of an alias-bearing
+   * account is a known way to lose a transfer, so the address is asked for
+   * rather than computed.
+   */
+  let payToEvm: string | null = null;
+  try {
+    const base = process.env["FALLOW_MIRROR"] ?? "https://mainnet-public.mirrornode.hedera.com/api/v1";
+    const r = await fetch(`${base}/accounts/${accept.payTo}?limit=1`, { cache: "no-store" });
+    if (r.ok) payToEvm = ((await r.json()) as { evm_address?: string }).evm_address ?? null;
+  } catch {
+    payToEvm = null;
+  }
+
   return json({
     /** base64 TransactionList, unsigned — hand straight to hedera_signTransaction. */
     transactionList: Buffer.from(tx.toBytes()).toString("base64"),
+    /** For an injected EVM wallet: pay this address, in weibar, on chain 295. */
+    evm: payToEvm
+      ? { chainId: 295, payTo: payToEvm, tinybar: String(accept.amount) }
+      : null,
     /** Echoed back so the browser can assemble the payload without restating it. */
     x402Version: required.x402Version ?? 2,
     accepted: accept,

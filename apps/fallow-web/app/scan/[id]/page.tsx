@@ -4,6 +4,7 @@ import type { ReadMeta } from "@fallow/mirror";
 import { runScan, ScanFailed } from "@/lib/scan";
 import { FixAction } from "./FixAction";
 import { PayAndScan } from "./PayAndScan";
+import { PayInjected } from "@/app/PayInjected";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +131,9 @@ function Report({
       )}
 
       <PayAndScan id={bp.id} />
+      <div style={{ marginTop: "-0.6rem", marginBottom: "1.5rem" }}>
+        <PayInjected id={bp.id} product="scan" label="Or pay with a browser wallet" />
+      </div>
 
       <Provenance bp={bp} meta={meta} requests={requests} asked={asked} />
     </main>

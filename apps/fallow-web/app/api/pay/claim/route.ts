@@ -48,17 +48,70 @@ export async function GET(req: Request) {
   if (!id) return json({ error: "bad-request", message: "which id should be scanned?" }, 400);
   if (!AGENT) return json({ error: "not-configured", message: "no agent account is set" }, 503);
 
-  // 0.0.X@123.456 is what a wallet returns; 0.0.X-123-456 is what the mirror
-  // node uses. Accept either and normalise, rather than making the caller know.
-  const normalised = tx.replace("@", "-").replace(/\.(?=\d+$)/, "-");
-  if (!/^\d+\.\d+\.\d+-\d+-\d+$/.test(normalised)) {
-    return json(
-      { error: "bad-transaction", message: `${JSON.stringify(tx)} is not a Hedera transaction id` },
-      400,
-    );
-  }
-
   const mirror = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 3 });
+
+  /*
+   * Three ways of naming the same payment.
+   *
+   * A Hedera wallet returns `0.0.X@1796387748.183991896`, the mirror node
+   * wants `0.0.X-1796387748-183991896`, and an EVM wallet returns neither —
+   * it returns a 32-byte transaction hash, because as far as it is concerned
+   * it sent value on chain 295.
+   *
+   * The EVM hash is resolved rather than rejected. `/contracts/results/{hash}`
+   * gives the consensus timestamp, and a timestamp gives the Hedera
+   * transaction with its full transfer list, which is the only thing this
+   * endpoint ever actually reads. Verified end to end against mainnet before
+   * this was written. Making a buyer translate their own receipt would be
+   * asking them to do work the chain already did.
+   */
+  let normalised: string;
+  if (/^0x[0-9a-fA-F]{64}$/.test(tx)) {
+    let timestamp: string | null = null;
+    try {
+      const r = await mirror.get<{ timestamp?: string }>(`/contracts/results/${tx}`);
+      timestamp = r?.timestamp ?? null;
+    } catch {
+      timestamp = null;
+    }
+    if (!timestamp) {
+      return json(
+        {
+          error: "not-found-yet",
+          message: "the chain does not show that EVM transaction yet — it may still be settling",
+          retry: true,
+        },
+        404,
+      );
+    }
+    let found: string | null = null;
+    try {
+      const byTs = await mirror.get<{ transactions?: { transaction_id?: string }[] }>(
+        `/transactions?timestamp=${encodeURIComponent(timestamp)}`,
+      );
+      found = byTs?.transactions?.[0]?.transaction_id ?? null;
+    } catch {
+      found = null;
+    }
+    if (!found) {
+      return json(
+        { error: "not-found-yet", message: "that EVM transaction has no Hedera record yet", retry: true },
+        404,
+      );
+    }
+    normalised = found;
+  } else {
+    normalised = tx.replace("@", "-").replace(/\.(?=\d+$)/, "-");
+    if (!/^\d+\.\d+\.\d+-\d+-\d+$/.test(normalised)) {
+      return json(
+        {
+          error: "bad-transaction",
+          message: `${JSON.stringify(tx)} is neither a Hedera transaction id nor an EVM transaction hash`,
+        },
+        400,
+      );
+    }
+  }
   let body: { transactions?: MirrorTx[] } | null;
   try {
     body = await mirror.get<{ transactions?: MirrorTx[] }>(`/transactions/${normalised}`);
