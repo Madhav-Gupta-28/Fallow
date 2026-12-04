@@ -337,6 +337,26 @@ export async function reconcileRevenue(
   books: Books,
   self: ReadonlySet<string>,
   maxPages = 10,
+  /**
+   * The prices this agent charges. A credit that is not one of them was not
+   * paid for anything.
+   *
+   * This exists because dropping the `cryptotransfer` filter — needed to see
+   * payments made from a browser wallet, which arrive as ETHEREUMTRANSACTION
+   * — also made the operator's original 5 HBAR of seed funding appear as a
+   * 500,000,000 tinybar payment from an account outside the declared list.
+   * Booking that as external revenue would have been the most flattering
+   * error this project could make, in the one figure the track turns on.
+   *
+   * Money arriving is not income. An agent that counts every inbound transfer
+   * as revenue is counting its own capital, and the rule that separates the
+   * two has to be something the agent decided in advance — a price it quotes
+   * — rather than something inferred afterwards from the amount.
+   *
+   * Empty means "accept any credit", which is the old behaviour and is left
+   * reachable so a caller must choose it rather than get it by accident.
+   */
+  prices: ReadonlySet<bigint> = new Set(),
 ): Promise<RevenueReconciliation> {
   const { items, truncated } = await mirror.paginate<{
     transaction_id?: string;
@@ -345,7 +365,13 @@ export async function reconcileRevenue(
     nonce?: number;
     transfers?: { account?: string; amount?: number | string }[];
   }>(
-    `/transactions?account.id=${agentAccount}&limit=100&order=desc&transactiontype=cryptotransfer`,
+    // NOT filtered to cryptotransfer. A payment made from a browser wallet
+    // over Hedera's EVM arrives as an ETHEREUMTRANSACTION, and filtering by
+    // type hid the first real third-party payment this agent ever received:
+    // reconcileRevenue reported three payments, all internal, while a fourth
+    // sat on the chain unseen. The same mistake, by the same mechanism, as
+    // scanRelated missing the wallet that funded the agent.
+    `/transactions?account.id=${agentAccount}&limit=100&order=desc`,
     "transactions",
     maxPages,
   );
@@ -360,11 +386,38 @@ export async function reconcileRevenue(
       .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
     if (credit <= 0n) continue;
 
-    // The payer is whoever is debited exactly what we were credited.
-    const payer = transfers.find(
-      (x) => x.account !== agentAccount && tinybar(x.amount ?? 0) === -credit,
-    )?.account;
+    /*
+     * Who paid, when the payer may also have paid the gas.
+     *
+     * An exact match is the safest signal and is tried first: in a
+     * facilitator-settled x402 payment the buyer is debited precisely what we
+     * are credited, while the facilitator is debited only its fee, so
+     * matching on the amount cannot mistake one for the other.
+     *
+     * It fails for a payment submitted by the payer themselves. On Hedera's
+     * EVM the sender pays the network fee too, so their debit is the price
+     * PLUS gas — 22,875,557 against a credit of 19,158,557 in the first real
+     * one — and an exact match finds nobody at all, which is how that
+     * payment went unattributed rather than misattributed.
+     *
+     * So the fallback is the largest debit that is at least the credit. It
+     * cannot select the facilitator, whose debit is a fee and therefore far
+     * smaller than the price, and it cannot select a fee collector, which is
+     * credited rather than debited.
+     */
+    const debits = transfers
+      .filter((x) => x.account !== agentAccount && tinybar(x.amount ?? 0) < 0n)
+      .map((x) => ({ account: x.account ?? "", amount: -tinybar(x.amount ?? 0) }))
+      .sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
+
+    const payer =
+      debits.find((d) => d.amount === credit)?.account ??
+      debits.find((d) => d.amount >= credit)?.account;
     if (!payer) continue;
+
+    // A credit that is not a price we quote is not a sale. It is kept out of
+    // revenue entirely rather than attributed to anybody.
+    if (prices.size > 0 && !prices.has(credit)) continue;
 
     received.push({
       payer,

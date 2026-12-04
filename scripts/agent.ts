@@ -128,6 +128,17 @@ async function stake() {
 }
 
 const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
+/**
+ * Every amount this agent quotes. A credit that is none of them was not a
+ * sale — most obviously the operator's own seed funding, which is a transfer
+ * in and not income.
+ */
+const PRICES = new Set<bigint>(
+  [process.env["FALLOW_PRICE_TINYBAR"], process.env["FALLOW_WATCH_TINYBAR"]]
+    .filter((x): x is string => Boolean(x))
+    .map((x) => BigInt(x)),
+);
+
 const SELF = new Set((process.env["FALLOW_SELF_ACCOUNTS"] ?? "").split(",").map((x) => x.trim()).filter(Boolean));
 
 function requireTopic(): string {
@@ -257,7 +268,7 @@ async function bookRevenue() {
     const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
     const replay = await replayTopic(mc, requireTopic());
     const books = reduceBooks(replay.records, SELF, replay.unreadable.length);
-    const rec = await reconcileRevenue(mc, signer.accountId.toString(), books, SELF);
+    const rec = await reconcileRevenue(mc, signer.accountId.toString(), books, SELF, 10, PRICES);
     console.log(`credits on chain ${rec.receivedTinybar} tinybar over ${rec.received.length} payment(s)${rec.truncated ? " (floor)" : ""}`);
     console.log(`of which external ${rec.externalTinybar} tinybar`);
     console.log(`booked in REVENUE ${rec.bookedTinybar} tinybar`);
@@ -266,9 +277,29 @@ async function bookRevenue() {
       console.log(`  ${r.external ? "EXTERNAL" : "ours    "} ${r.payer.padEnd(14)} ${r.amountTinybar} tinybar  ${r.transactionId}`);
     }
     if (rec.unbookedTinybar === 0n) { console.log("nothing to book"); return; }
+    /*
+     * Book each payment once, identified by name rather than by a total.
+     *
+     * This used to compute `already` as `rec.bookedTinybar > 0n` and break on
+     * it — a fact about the books as a whole, not about the payment in hand.
+     * So the moment any revenue existed at all the loop stopped on its first
+     * iteration and nothing further could ever be booked. The first genuine
+     * third-party payment this agent received sat unbooked because of that,
+     * while the command printed how much was unbooked in the line above.
+     *
+     * A REVENUE record names its settling transaction, so which payments are
+     * already on the topic is a question the topic answers.
+     */
+    const bookedTx = new Set<string>();
+    for (const { record } of replay.records) {
+      if (record.type !== "REVENUE") continue;
+      const m = /settled\s+(\S+)/.exec(record.what);
+      if (m?.[1]) bookedTx.add(m[1]);
+    }
+
+    let publishedCount = 0;
     for (const r of rec.received) {
-      const already = rec.bookedTinybar > 0n;
-      if (already) break;
+      if (bookedTx.has(r.transactionId)) continue;
       const record: Record_ = {
         type: "REVENUE", ts: String(Math.floor(Date.now() / 1000)), payer: r.payer,
         amountTinybar: r.amountTinybar.toString(), asset: "0.0.0",
@@ -276,8 +307,12 @@ async function bookRevenue() {
       };
       const out = await pub.publish(record, { paid: true });
       if (!out.published) { console.log(`NOT published: ${out.decision.reason}`); return; }
-      console.log(`booked           ${r.payer} at sequence ${out.result.sequenceNumber}`);
+      publishedCount++;
+      console.log(
+        `booked           ${r.payer}${r.external ? " (EXTERNAL)" : ""} at sequence ${out.result.sequenceNumber}`,
+      );
     }
+    if (publishedCount === 0) console.log("every payment on the chain is already on the topic");
   } finally {
     signer.close();
   }

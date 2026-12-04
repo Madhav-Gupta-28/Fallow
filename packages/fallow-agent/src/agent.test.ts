@@ -450,3 +450,66 @@ test("the batched floor is far under the market price, which is the whole margin
   assert.ok(19_158_557n / costPlusFloor(batched) >= 334n,
     "the market price is over 300x the batched cost-plus floor");
 });
+
+test("a payer who also paid the gas is still the payer", async () => {
+  // Hedera's EVM makes the sender pay the network fee, so their debit is the
+  // price plus gas. The first real third-party payment this agent received
+  // looked like this, and an exact-amount match found nobody — so it was not
+  // misattributed, it was invisible.
+  const { reconcileRevenue } = await import("./publish.ts");
+  const books = reduceBooks([], new Set(), 0);
+  const mirror = {
+    paginate: async () => ({
+      items: [
+        {
+          transaction_id: "0.0.7898307-1796391993-577625712",
+          consensus_timestamp: "1796391998.755491104",
+          result: "SUCCESS",
+          nonce: 0,
+          transfers: [
+            { account: "0.0.802", amount: 3_717_000 },
+            { account: "0.0.10890485", amount: -22_875_557 },
+            { account: "0.0.10975841", amount: 19_158_557 },
+          ],
+        },
+      ],
+      pages: 1,
+      truncated: false,
+    }),
+  } as never;
+
+  const r = await reconcileRevenue(mirror, "0.0.10975841", books, new Set());
+  assert.equal(r.received.length, 1, "the payment must be seen at all");
+  assert.equal(r.received[0]?.payer, "0.0.10890485", "not the fee account, not nobody");
+  assert.equal(r.received[0]?.amountTinybar, 19_158_557n, "the credit, not the debit");
+});
+
+test("a facilitator is never mistaken for the buyer", async () => {
+  // The facilitator is debited only its fee, so it can never be the largest
+  // debit covering the price. This is the property the fallback must not break.
+  const { reconcileRevenue } = await import("./publish.ts");
+  const books = reduceBooks([], new Set(), 0);
+  const mirror = {
+    paginate: async () => ({
+      items: [
+        {
+          transaction_id: "0.0.10571514-1796335216-301873882",
+          consensus_timestamp: "1796335216.0",
+          result: "SUCCESS",
+          nonce: 0,
+          transfers: [
+            { account: "0.0.802", amount: 404_947 },
+            { account: "0.0.10571514", amount: -404_947 },
+            { account: "0.0.11719233", amount: -19_158_557 },
+            { account: "0.0.10975841", amount: 19_158_557 },
+          ],
+        },
+      ],
+      pages: 1,
+      truncated: false,
+    }),
+  } as never;
+
+  const r = await reconcileRevenue(mirror, "0.0.10975841", books, new Set());
+  assert.equal(r.received[0]?.payer, "0.0.11719233", "the buyer, never the facilitator");
+});
