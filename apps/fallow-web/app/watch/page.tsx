@@ -4,6 +4,7 @@ import { MAINNET_MIRROR, MirrorClient, networkFromChain } from "@fallow/mirror";
 import { rewardCap } from "@fallow/core";
 import { WatchBuy } from "./WatchBuy";
 import { PayInjected } from "@/app/PayInjected";
+import { memo } from "@/lib/memo";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +21,8 @@ const PRICE = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
 const n = (x: number, min = 0, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: min, maximumFractionDigits: max });
 
-/** The case for the product, recomputed from the address book on every load. */
-async function dilution() {
+/** The case for the product, recomputed from the address book. */
+async function readDilution() {
   const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
   const net = await networkFromChain(mc);
   const cap = rewardCap(net);
@@ -51,7 +52,7 @@ async function dilution() {
   };
 }
 
-async function watches() {
+async function readWatches() {
   if (!TOPIC) return { rows: [] as { target: string; payer: string; daysLeft: number }[], lastPass: null as null | { seq: number; count: number } };
   try {
     const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
@@ -77,6 +78,17 @@ async function watches() {
     return { rows: [], lastPass: null };
   }
 }
+
+/*
+ * The address book and the topic are read at most once every 45 seconds.
+ *
+ * Node reward rates change at a staking-period boundary, not between two
+ * page loads, and a watch that was bought a second ago is not less true for
+ * being shown from a 45-second-old read. The page still states the time it
+ * read at, so what is shown is checkable either way.
+ */
+const dilution = memo(readDilution, 45_000);
+const watches = memo(readWatches, 45_000);
 
 export default async function WatchPage() {
   const [d, w] = await Promise.all([dilution(), watches()]);

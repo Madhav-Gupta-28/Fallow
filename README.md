@@ -69,11 +69,11 @@ matters for judging, ask and I will answer it directly.
 
 ## Try it
 
-**https://fallow-hedera.vercel.app** — paste an id, or use the pre-filled example.
+**https://fallow-scan.vercel.app** — paste an id, or use the pre-filled example.
 
 ```bash
 # the same scan, as JSON, no key and no account needed
-curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \
+curl -s https://fallow-scan.vercel.app/api/scan/0.0.8428337 \
   | jq '{usd: .blueprint.annualUsd, hbar: .blueprint.annualHbar, rate: .blueprint.rateUsed,
          findings: [.blueprint.findings[].id], requests: .read.totalRequests}'
 ```
@@ -122,7 +122,7 @@ The architecture is complete and verified; the scanner and the page are built ag
   key is a power its issuer holds, not a loss anyone has taken, so it is reported with its
   reason and no number.
 - [`apps/fallow-web`](apps/fallow-web/) — the page, the free JSON scan, and
-  [`/books`](https://fallow-hedera.vercel.app/books).
+  [`/books`](https://fallow-scan.vercel.app/books).
 
 ## Is it profitable?
 
@@ -137,8 +137,8 @@ not read honestly.
 | seq 2, 4 | `BATCH` — 7 findings under two Merkle roots |
 | seq 3 | `COST` — 42,606,189 tinybar, reconciled from the chain |
 | seq 5 | `REVENUE` — a settled x402 payment |
-| Paid scan | [`/api/v1/scan/0.0.8428337`](https://fallow-hedera.vercel.app/api/v1/scan/0.0.8428337) — 402, then HBAR or USDC |
-| Books | [`/books`](https://fallow-hedera.vercel.app/books) · [`/api/receipts`](https://fallow-hedera.vercel.app/api/receipts) |
+| Paid scan | [`/api/v1/scan/0.0.8428337`](https://fallow-scan.vercel.app/api/v1/scan/0.0.8428337) — 402, then HBAR or USDC |
+| Books | [`/books`](https://fallow-scan.vercel.app/books) · [`/api/receipts`](https://fallow-scan.vercel.app/api/receipts) |
 
 `external-revenue` reads *"no payer yet that is not one of our own accounts"*, because the
 buyer that proved the payment path was created with the agent's own key. It proves the
@@ -147,14 +147,19 @@ revenue does not yet cover cumulative cost — most of which is the one-off topi
 
 The agent found **its own treasury unstaked**, published that finding at sequence 1, then fixed
 it. A receipt citing `finding_seq 1` is due when the first reward lands, and
-[`/api/receipts`](https://fallow-hedera.vercel.app/api/receipts) says whether it is owed — read-only,
+[`/api/receipts`](https://fallow-scan.vercel.app/api/receipts) says whether it is owed — read-only,
 because publishing needs a key the deployed server does not hold.
 
 What is already settled is the arithmetic. One paid call earns **19,158,557 tinybar** ($0.01).
-One HCS message costs a measured **572,667 tinybar** — but a message carries a Merkle root over
-**100** findings, so a finding costs **5,726 tinybar** and every one stays individually provable
-against a root the network timestamped. That is a **3,345× margin**: the same commitment,
-amortised. So paid work cannot run the treasury down. Unpaid work can, so the free scan is what stops first:
+One HCS message costs Fallow a measured **356,025 tinybar** — but a message carries a Merkle
+root over **100** findings, so a finding costs **3,560 tinybar** and every one stays
+individually provable against a root the network timestamped. That is a **5,381× margin**: the
+same commitment, amortised. Unbatched, one record per finding, it is still **53.8×**.
+
+That 356,025 is what *this* agent is charged, which is not the same as what the network charges
+on average. The figure here was 572,667 — a median over every submitter on the topic, which is
+the wrong population for a sentence about Fallow's own cost. Fallow's messages are smaller than
+the median, so the honest number is lower and the margin wider. So paid work cannot run the treasury down. Unpaid work can, so the free scan is what stops first:
 below 200 records of headroom Fallow publishes only work somebody paid for, and below **one
 whole HBAR** it spends nothing at all, because staking rewards accrue on whole HBAR and under
 that line its own income would silently be zero.
@@ -176,13 +181,13 @@ One file, no repository, no build step — see [`PAY.md`](PAY.md):
 ```bash
 mkdir fallow-pay && cd fallow-pay && npm init -y
 npm i @x402/core@2.33.0 @x402/hedera@2.33.0 @hiero-ledger/sdk@2.90.1
-curl -O https://fallow-hedera.vercel.app/pay.mjs
+curl -O https://fallow-scan.vercel.app/pay.mjs
 HEDERA_ACCOUNT=0.0.you HEDERA_KEY=0x... node pay.mjs 0.0.8428337
 ```
 
 HBAR or USDC, your choice; the facilitator pays the Hedera fee, so $0.01 is the whole cost.
 Fallow never sees your key — the payment is signed on your machine. Your payment then appears
-in Fallow's own books at [`/books`](https://fallow-hedera.vercel.app/books), flagged as
+in Fallow's own books at [`/books`](https://fallow-scan.vercel.app/books), flagged as
 external because it came from an account Fallow does not control.
 
 ## For a judge
@@ -191,13 +196,13 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 
 | Claim | Check it |
 | --- | --- |
-| The scan works on an id nobody here controls | <https://fallow-hedera.vercel.app/scan/0.0.8428337> |
+| The scan works on an id nobody here controls | <https://fallow-scan.vercel.app/scan/0.0.8428337> |
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
-| The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
+| The figures come out of the code, not a slide | `curl -s https://fallow-scan.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
 | The tests run with no network and no key | `pnpm install && pnpm test` → 100 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
-| Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
+| Whether the agent is actually profitable | <https://fallow-scan.vercel.app/books> — five qualifications, each computed from the HCS topic |
 
 Two more things worth a minute:
 

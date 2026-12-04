@@ -1,5 +1,5 @@
 /**
- * Paying with an injected wallet, the way Rialto does it.
+ * Paying with an injected wallet.
  *
  * HashPack's scanner calls this deployment a malicious dApp, and the two
  * causes that were ours — an identity that changed with the hostname, and an
@@ -7,7 +7,7 @@
  * `*.vercel.app` carries other people's phishing history, and no amount of
  * correct metadata buys back a reputation that was never ours to begin with.
  *
- * Rialto never had the problem, and not because it was more careful. It talks
+ * An earlier build never had this problem, and not because it was more careful. It talks
  * to Hedera's EVM through an injected wallet, so a Hedera wallet's dApp
  * blacklist is never consulted at all. The same door is open here, because
  * Fallow's payment is not a contract call or anything exotic — it is sending

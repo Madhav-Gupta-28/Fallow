@@ -1,3 +1,4 @@
+import { memo } from "./memo.ts";
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
 import {
   costPerFinding, DEFAULT_SPEND_POLICY, measuredUnitCost, orderingProblems, reduceBooks,
@@ -141,7 +142,7 @@ const net = (base: string): BooksView["network"] =>
  * than erroring, because "not yet" is the honest state and a page that cannot
  * display it would have to be rewritten the moment it became true.
  */
-export async function readBooks(): Promise<BooksView> {
+async function computeBooks(): Promise<BooksView> {
   const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
   const readAt = new Date().toISOString();
   const common = {
@@ -169,18 +170,28 @@ export async function readBooks(): Promise<BooksView> {
     };
   }
 
+  /*
+   * The balance and the topic are fetched together.
+   *
+   * Neither needs the other, and they were being awaited one after the next,
+   * so the page waited for the sum of two round trips to Hedera's mirror node
+   * rather than the longer of them. Ordering here is not load-bearing the way
+   * it is in the paid route; it was simply the order they were written in.
+   */
+  const [acct, replay] = await Promise.all([
+    AGENT
+      ? mc.get<{ balance?: { balance: number | string } }>(`/accounts/${AGENT}?limit=1`)
+      : Promise.resolve(null),
+    replayTopic(mc, TOPIC),
+  ]);
+
   let balance = 0n;
   let balanceStale = true;
-  if (AGENT) {
-    const acct = await mc.get<{ balance?: { balance: number | string } }>(`/accounts/${AGENT}?limit=1`);
-    const raw = acct?.balance?.balance;
-    if (raw !== undefined && raw !== null) {
-      balance = BigInt(typeof raw === "number" ? Math.trunc(raw) : raw);
-      balanceStale = false;
-    }
+  const raw = acct?.balance?.balance;
+  if (raw !== undefined && raw !== null) {
+    balance = BigInt(typeof raw === "number" ? Math.trunc(raw) : raw);
+    balanceStale = false;
   }
-
-  const replay = await replayTopic(mc, TOPIC);
   const books = reduceBooks(replay.records, SELF, replay.unreadable.length);
 
   /*
@@ -296,3 +307,13 @@ export function booksToJson(v: BooksView) {
     },
   };
 }
+
+/**
+ * The books, cached briefly and computed once at a time.
+ *
+ * Rendering this page walks the whole topic and reconciles it against the
+ * account's transaction history — several round trips to the mirror node, and
+ * the reason it was the slowest page on the site. None of that changes between
+ * one visitor and the next within the same few seconds.
+ */
+export const readBooks = memo(computeBooks, 45_000);

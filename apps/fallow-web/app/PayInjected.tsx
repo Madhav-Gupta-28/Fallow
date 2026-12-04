@@ -10,8 +10,8 @@ import {
  *
  * This exists because HashPack's scanner calls this deployment malicious and
  * fixing the two causes that were ours did not change its mind — what is left
- * is the domain, and `*.vercel.app` carries other people's history. Rialto
- * never hit that wall, not by being more careful but by never asking a Hedera
+ * is the domain, and `*.vercel.app` carries other people's history. An earlier
+ * build never hit that wall, not by being more careful but by never asking a Hedera
  * wallet's blacklist anything: it talks to the EVM through an injected
  * wallet. The same door is open here, because sending HBAR to an account is a
  * plain value transfer on chain 295.

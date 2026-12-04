@@ -302,10 +302,10 @@ sense, and the structure is not rhetorical:
   other chains and on Hedera respectively. Neither touches staking configuration.
 - **x402** (Coinbase) provides the payment protocol. Fallow implements none of it; it
   registers the published `@x402/hedera` scheme.
-- **Our own prior builds.** Fallow inherits the HCS-as-unbackdatable-log pattern from
-  **Curb**, the metered-payment thinking from **Tally**, and the
-  measure-the-chain-before-believing-the-docs discipline from **Rialto** and **Stamp**.
-  The "flagged, not costed" rule is new to this build.
+- **Our own prior builds.** Fallow inherits three habits from earlier work: an HCS topic
+  used as a log nobody can backdate, metered payment as the way an agent charges for what
+  it actually did, and the discipline of measuring the chain rather than believing the
+  docs. The "flagged, not costed" rule is new to this build.
 - **Unclaimed-property finders** are the off-chain institution this is an instance of: a
   private party that locates money owed to you and is paid for locating it. Fallow's
   pricing is deliberately *not* a share of recovery, because a share would require
@@ -855,7 +855,7 @@ bytes, with the long-form blueprint kept off-topic and referenced by hash.
    ([§2.4](#24-a-finding-is-costed-only-when-the-arithmetic-is-defensible)).
 7. **Long-zero EVM addresses revert for alias-bearing accounts**, as both `from` and `to`,
    and as a *parameter* and not only as a call target. Read `evm_address` from
-   `/accounts/{id}`; never hand-derive. Carried from Rialto, where it cost a deployment.
+   `/accounts/{id}`; never hand-derive. Carried from an earlier build, where it cost a deployment.
 8. **Accounts that must be recovered by `ecrecover` must be ECDSA with an EVM alias.**
    ED25519 accounts cannot sign for EVM verification. Fallow's own agent account is
    therefore **ECDSA**, so that the EVM-side extra-credit identity options remain open.
@@ -1979,7 +1979,7 @@ DeFi-agent track as well at no extra cost.
 | **1** | `fallow-core`: the account finding set, `Finding` types, pricing, the control-group test | **done** — `0.0.8428337` yields `dead-node-zero`, costed at 311,366 HBAR/yr, from a fixture |
 | **1** | `fallow-tx`: `RemedySpec` to unsigned bytes, plus the one-field invariant | **done** — decoded remedy asserted; 47 tests across three packages |
 | **2** | `fallow-web`: one input, the example id, the cards with their evidence. **No wallet** | **done** — every input kind resolves live; 86 tests pass |
-| **2** | Deploy. Live URL. | **done** — https://fallow-hedera.vercel.app answers |
+| **2** | Deploy. Live URL. | **done** — https://fallow-scan.vercel.app answers |
 | **3** | The agent account (ECDSA, staked), the topic, `FINDING` publishing, topic replay | **record format, replay and books done and tested offline**; the account and topic need a funded key |
 | **3** | `fallow-api` + x402 `exact`, HBAR `0.0.0`, price $0.01 | **pricing done and asserted against the installed package**; the paid route needs a facilitator and a funded key |
 | **4** | The receipt watcher; a real end-to-end fix on **testnet** with a `RECEIPT` | `finding_seq` ordering asserted on-chain |

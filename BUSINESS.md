@@ -42,14 +42,14 @@ behalf. The HCS record is what earns trust instead, and it is public.
 | Item | Tinybar | USD | Note |
 | --- | --- | --- | --- |
 | Mirror node reads (13 GETs) | 0 | **$0.00** | free and unmetered, no key |
-| One `FINDING` on the topic | 572,667 | $0.000299 | median of 100 real transactions |
+| One `FINDING` on the topic | 356,025 | $0.000186 | median of 14 of Fallow's own |
 | Hosting | 0 | $0.00 | within the free tier at this volume |
-| **Total per paid call** | **572,667** | **$0.000299** | |
+| **Total per paid call** | **356,025** | **$0.000186** | |
 
 | | Tinybar | USD |
 | --- | --- | --- |
 | Revenue per call | 19,158,557 | $0.010000 |
-| Cost per call | 572,667 | $0.000299 |
+| Cost per call | 356,025 | $0.000186 |
 | **Gross per call** | **18,585,890** | **$0.009701** |
 
 **Gross margin 97.0%.** One-off setup is a single `CONSENSUSCREATETOPIC` at 37,711,655
