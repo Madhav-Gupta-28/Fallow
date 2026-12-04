@@ -43,6 +43,9 @@ export const WC_PROJECT_ID =
   process.env.NEXT_PUBLIC_WC_PROJECT_ID || DEFAULT_WC_PROJECT_ID;
 
 const NETWORK = process.env.NEXT_PUBLIC_HEDERA_NETWORK === "testnet" ? "testnet" : "mainnet";
+
+/** The one hostname this application calls itself, whatever it is served from. */
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fallow-hedera.vercel.app";
 export const CHAIN = `hedera:${NETWORK}` as const;
 
 export type Session = {
@@ -106,8 +109,19 @@ async function getClient(): Promise<SignClient> {
     metadata: {
       name: "Fallow",
       description: "What your Hedera account is losing, and the transaction that fixes it.",
-      url: typeof window === "undefined" ? "https://fallow-hedera.vercel.app" : window.location.origin,
-      icons: ["https://fallow-hedera.vercel.app/icon.png"],
+      // Pinned, never window.location.origin.
+      //
+      // A Vercel preview carries a hash subdomain — fallow-c8zj732dn-….vercel.app —
+      // and declaring that as the dApp's identity is exactly the shape a
+      // wallet's scanner is built to distrust: a wallet-connecting page on a
+      // free host under a name nobody has seen before. The deployment can be
+      // reached by several hostnames and the thing being identified is one
+      // application, so it names itself the same way every time.
+      url: SITE,
+      // This used to point at a file that returned 404. A wallet shown a
+      // broken icon for a dApp asking to connect has one more reason to
+      // distrust it, and that reason was ours to remove.
+      icons: [`${SITE}/icon.png`],
     },
   })) as unknown as SignClient;
   return client;
