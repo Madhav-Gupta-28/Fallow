@@ -335,16 +335,11 @@ footer.foot a { color: var(--ink-2); }
 
 .fixpanel { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px dashed var(--line); }
 
-.pairing {
-  display: flex; gap: 1.1rem; align-items: flex-start; flex-wrap: wrap;
-  margin-top: 0.9rem; padding: 1rem; border: 1px solid var(--line);
-  border-radius: var(--r); background: var(--bg-sink);
+.pairbox {
+  margin-top: 0.9rem; padding: 1rem 1.1rem;
+  border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--bg-sink);
 }
-.pairing img {
-  border-radius: var(--r); background: #fff; padding: 8px;
-  width: 210px; height: 210px; max-width: 100%;
-}
-.pairing > div { flex: 1 1 15rem; min-width: 0; }
 
 textarea.bytes {
   width: 100%; min-height: 5.5rem; margin-top: 0.6rem;

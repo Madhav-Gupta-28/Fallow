@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pairing } from "@/app/Pairing";
 import {
   CHAIN, NoProjectId, WC_PROJECT_ID,
-  connect, disconnect, qrDataUrl, restore, signAndExecute, type Session,
+  connect, disconnect, restore, signAndExecute, type Session,
 } from "@/lib/wallet";
 
 /**
@@ -42,7 +42,7 @@ type Phase =
   | { readonly s: "idle" }
   | { readonly s: "loading" }
   | { readonly s: "ready" }
-  | { readonly s: "pairing"; readonly uri: string; readonly qr: string }
+  | { readonly s: "pairing"; readonly uri: string }
   | { readonly s: "signing" }
   | { readonly s: "done"; readonly transactionId?: string }
   | { readonly s: "error"; readonly why: string };
@@ -85,7 +85,7 @@ export function FixAction({ id, findingId }: { id: string; findingId: string }) 
   const pair = useCallback(async () => {
     try {
       const s = await connect(async (uri) => {
-        setPhase({ s: "pairing", uri, qr: await qrDataUrl(uri) });
+        setPhase({ s: "pairing", uri });
       });
       setSession(s);
       setPhase({ s: "ready" });
@@ -173,7 +173,7 @@ export function FixAction({ id, findingId }: { id: string; findingId: string }) 
         ) : null}
       </div>
 
-      {phase.s === "pairing" && <Pairing uri={phase.uri} qr={phase.qr} />}
+      {phase.s === "pairing" && <Pairing uri={phase.uri} />}
 
       {wrongAccount && (
         <p className="why" style={{ borderLeftColor: "var(--loss)" }}>

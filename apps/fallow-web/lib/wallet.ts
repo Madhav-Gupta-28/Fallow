@@ -14,9 +14,9 @@
  * library at all.
  *
  * Everything here is imported dynamically, on the click that needs it. The
- * WalletConnect client and the QR encoder together are far larger than the
- * rest of this site, and a visitor who only wants to read what their account
- * is losing should never pay to download them.
+ * WalletConnect client is far larger than the rest of this site, and a
+ * visitor who only wants to read what their account is losing should never
+ * pay to download it.
  */
 
 /**
@@ -198,10 +198,4 @@ export async function signAndExecute(session: Session, transactionList: string):
   const r = raw as { transactionId?: string; response?: { transactionId?: string } };
   const transactionId = r?.transactionId ?? r?.response?.transactionId;
   return transactionId ? { transactionId, raw } : { raw };
-}
-
-/** Encode the pairing URI as a data-URL QR code, loaded only when shown. */
-export async function qrDataUrl(uri: string): Promise<string> {
-  const QR = await import("qrcode");
-  return QR.toDataURL(uri, { margin: 1, width: 420, errorCorrectionLevel: "M" });
 }

@@ -3,23 +3,37 @@
 import { useState } from "react";
 
 /**
- * The pairing step, for a desktop browser as well as a phone.
+ * Pairing, built for the desktop extension rather than for a phone.
  *
- * The first version showed a QR code and a `wc:` link and nothing else, which
- * works on a phone and fails silently on a desktop: a browser extension
- * cannot scan a QR, and a `wc:` href opens nothing unless some native
- * application has registered that protocol — which a browser extension does
- * not. So the one path most Hedera holders actually have, HashPack's desktop
- * extension, had no affordance at all and the button simply appeared to do
- * nothing.
+ * The first version led with a QR code, which is useless on the device most
+ * Hedera holders are actually sitting at: a browser extension cannot scan
+ * one. The second problem was the link beside it. A bare `wc:` href opens
+ * nothing unless some native application has registered that protocol, and
+ * HashPack has no desktop application — its entry in the WalletConnect
+ * registry carries `mobile_link: hashpack://`, a `chrome_store` URL and a
+ * `webapp_link`, and **no `desktop_link` at all**. So on a desktop the button
+ * genuinely had nothing behind it.
  *
- * Copying the URI is what that path needs: the extension takes a pairing
- * string pasted into it. It is offered first here, with the QR beside it for
- * phones, because a control that does nothing on the reader's device is worse
- * than one that is absent.
+ * `webapp_link` is the path that exists: `https://link.hashpack.app`, handed
+ * the pairing URI as `/wc?uri=<encoded>`, which is WalletConnect's standard
+ * shape for a wallet that handles pairing through a web page instead of a
+ * protocol handler. That page relays the pairing to the extension.
+ *
+ * **Unverified end to end.** Cloudflare refuses automated requests to that
+ * host, and no extension is installed here, so the handoff itself has not
+ * been exercised — only the URL it is built from, which is read from the
+ * registry rather than guessed. The pairing URI is therefore always shown and
+ * always copyable, because that path needs nothing to be true about anyone
+ * else's website.
  */
-export function Pairing({ uri, qr }: { uri: string; qr: string }) {
+
+/** From HashPack's WalletConnect registry entry. */
+const HASHPACK_WEBAPP = "https://link.hashpack.app";
+
+export function Pairing({ uri }: { uri: string; qr?: string }) {
   const [copied, setCopied] = useState(false);
+
+  const handoff = `${HASHPACK_WEBAPP}/wc?uri=${encodeURIComponent(uri)}`;
 
   async function copy() {
     try {
@@ -27,45 +41,50 @@ export function Pairing({ uri, qr }: { uri: string; qr: string }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 4000);
     } catch {
-      // Refused in some embedded views. The field below is still selectable,
-      // so say nothing rather than claim a copy that did not happen.
+      // Refused in some embedded views. The field below stays selectable, so
+      // say nothing rather than claim a copy that did not happen.
     }
   }
 
   return (
-    <div className="pairing">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={qr} alt="WalletConnect pairing QR code" width={190} height={190} />
-      <div>
-        <p className="wstate" style={{ marginBottom: "0.5rem" }}>
-          <strong style={{ color: "var(--ink)" }}>On this computer</strong> — copy the pairing
-          link and paste it into HashPack&apos;s extension. A QR cannot be scanned by an
-          extension, and a <span className="num">wc:</span> link opens nothing without a desktop
-          wallet app installed.
-        </p>
-        <div className="fixbar" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
-          <button className="btn" onClick={copy} type="button">
-            {copied ? "Copied" : "Copy pairing link"}
-          </button>
-          <a className="btn btn-ghost" href={uri}>Open a wallet app</a>
-        </div>
-        <input
-          className="num"
-          readOnly
-          value={uri}
-          onClick={(e) => e.currentTarget.select()}
-          aria-label="WalletConnect pairing URI"
-          style={{
-            width: "100%", marginTop: "0.6rem", padding: "0.45rem 0.6rem",
-            fontSize: "0.7rem", color: "var(--ink-3)", background: "var(--bg-sink)",
-            border: "1px solid var(--line)", borderRadius: "var(--r)",
-          }}
-        />
-        <p className="wstate" style={{ marginTop: "0.5rem" }}>
-          <strong style={{ color: "var(--ink)" }}>On a phone</strong> — scan the code with
-          HashPack, Kabila or Blade.
-        </p>
+    <div className="pairbox">
+      <p className="wstate" style={{ marginBottom: "0.7rem" }}>
+        Approve the connection in HashPack. Nothing is signed by connecting.
+      </p>
+
+      <div className="fixbar" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
+        <a className="btn" href={handoff} target="_blank" rel="noreferrer">
+          Open HashPack
+        </a>
+        <button className="btn btn-ghost" onClick={copy} type="button">
+          {copied ? "Copied" : "Copy pairing link"}
+        </button>
+        <span className="what">
+          If the extension does not come forward, paste the link into HashPack → Connect.
+        </span>
       </div>
+
+      <input
+        className="num"
+        readOnly
+        value={uri}
+        onClick={(e) => e.currentTarget.select()}
+        aria-label="WalletConnect pairing link"
+        style={{
+          width: "100%",
+          marginTop: "0.7rem",
+          padding: "0.45rem 0.6rem",
+          fontSize: "0.7rem",
+          color: "var(--ink-3)",
+          background: "var(--bg-sink)",
+          border: "1px solid var(--line)",
+          borderRadius: "var(--r)",
+        }}
+      />
+
+      <p className="wstate" style={{ marginTop: "0.6rem" }}>
+        On a phone, open the same link in HashPack, Kabila or Blade.
+      </p>
     </div>
   );
 }

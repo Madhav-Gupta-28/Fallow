@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Pairing } from "@/app/Pairing";
-import { connect, qrDataUrl, restore, signAndExecute, WC_PROJECT_ID, type Session } from "@/lib/wallet";
+import { connect, restore, signAndExecute, WC_PROJECT_ID, type Session } from "@/lib/wallet";
 
 /**
  * Buy a watch on an account, from your own wallet.
@@ -20,7 +20,7 @@ import { connect, qrDataUrl, restore, signAndExecute, WC_PROJECT_ID, type Sessio
 
 type Phase =
   | { readonly s: "idle" }
-  | { readonly s: "pairing"; readonly uri: string; readonly qr: string }
+  | { readonly s: "pairing"; readonly uri: string }
   | { readonly s: "preparing" }
   | { readonly s: "signing" }
   | { readonly s: "done"; readonly tx: string; readonly target: string }
@@ -50,7 +50,7 @@ export function WatchBuy({ priceHbar }: { priceHbar: string }) {
     try {
       let s = session;
       if (!s) {
-        s = await connect(async (uri) => setPhase({ s: "pairing", uri, qr: await qrDataUrl(uri) }));
+        s = await connect((uri) => setPhase({ s: "pairing", uri }));
         setSession(s);
       }
 
@@ -130,7 +130,7 @@ export function WatchBuy({ priceHbar }: { priceHbar: string }) {
           : "you can watch any account, not only one you hold"}
       </p>
 
-      {phase.s === "pairing" && <Pairing uri={phase.uri} qr={phase.qr} />}
+      {phase.s === "pairing" && <Pairing uri={phase.uri} />}
 
       {phase.s === "done" && (
         <p className="why" style={{ borderLeftColor: "var(--ok)" }}>
