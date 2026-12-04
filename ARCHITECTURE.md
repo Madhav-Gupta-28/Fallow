@@ -2407,6 +2407,18 @@ expensive section of this document and the reason the rest of it can be trusted.
     **Config that decides a claim belongs next to the claim** — and a Vercel environment
     change needs a forced rebuild, because the first redeploy after the change served the old
     value.
+46. **A harness that cried wolf, one day after it was written.** Seven checks pinned figures the
+    network recomputes every staking period: the reward cap, node 20's rate and stake, the
+    cap's APR, and the flagship account's forgone HBAR. By 4 December the cap had gone 4966 →
+    4961 — a **0.1%** move — and `pnpm verify` reported **7 FAILED** against a perfectly
+    healthy chain. The README tells a judge to run that command, so the first thing a judge
+    would have seen is a project that appears broken. The opposite fix is just as bad:
+    re-pinning the numbers each day means the check can never catch anything. These are now
+    **bounded** — they assert a tolerance and print the pinned value with the percentage
+    movement, so a tenth of a percent passes while showing the drift, and a real move still
+    fails. **A check that fails on a correct chain trains you to ignore the output**, which is
+    correction 26's lesson arriving a second time from the other direction: that one asserted
+    something no run could reproduce, this one asserted something only one day could.
 
 ---
 

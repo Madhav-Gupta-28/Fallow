@@ -201,7 +201,7 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 
 Two more things worth a minute:
 
-- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 45 things this project got wrong**,
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md) §16 is a list of 46 things this project got wrong**,
   how each was caught and what it cost. Five were found by the verification harness
   disagreeing with the document, three by running a dependency instead of reading its README,
   and two by decoding the bytes of a transaction instead of trusting the method that built
