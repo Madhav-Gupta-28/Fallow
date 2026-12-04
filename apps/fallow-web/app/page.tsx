@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { runScan } from "@/lib/scan";
+import { ConnectScan } from "./ConnectScan";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +109,8 @@ export default async function Home({
             Scan it
           </button>
         </form>
+
+        <ConnectScan />
 
         <div className="chips">
           <span>Or try</span>
