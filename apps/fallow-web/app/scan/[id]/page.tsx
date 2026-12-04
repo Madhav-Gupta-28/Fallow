@@ -152,8 +152,15 @@ function Survey({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; 
           The same call an agent makes. It is recorded as revenue on Fallow&apos;s public topic.
         </p>
         <div style={{ marginTop: "1.2rem" }}>
-          <PayAndScan id={bp.id} />
-          <PayInjected id={bp.id} product="scan" label="Or pay with a browser wallet" />
+          <PayInjected id={bp.id} product="scan" label="Pay with" />
+          <details style={{ marginTop: "1rem" }}>
+            <summary className="label" style={{ cursor: "pointer", color: "var(--link)" }}>
+              OR PAIR A HEDERA WALLET INSTEAD
+            </summary>
+            <div style={{ marginTop: "0.8rem" }}>
+              <PayAndScan id={bp.id} />
+            </div>
+          </details>
         </div>
       </section>
 

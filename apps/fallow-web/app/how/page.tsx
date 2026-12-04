@@ -3,7 +3,7 @@ import { Diagram } from "./Diagram";
 
 export const metadata: Metadata = {
   title: "How it works — Fallow",
-  description: "One picture: Fallow reads the ledger, prices what it finds, and hands you an unsigned transaction.",
+  description: "One picture: Fallow reads your account, prices what it finds, and hands you an unsigned transaction.",
 };
 
 /**
@@ -20,7 +20,7 @@ export default function HowPage() {
       <p className="kicker">HOW IT WORKS</p>
 
       <h1 style={{ marginTop: "0.8rem", maxWidth: "15ch" }}>
-        Read the ledger. Price it. <span className="hl">Hand it over.</span>
+        Read the account. Price it. <span className="hl">Hand it over.</span>
       </h1>
 
       <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
@@ -74,7 +74,7 @@ export default function HowPage() {
           </div>
           <div>
             <span className="stamp">excluded</span>
-            <p style={{ marginTop: "0.8rem" }}><strong>Advice.</strong> It prices what the ledger says. What you do about it is yours.</p>
+            <p style={{ marginTop: "0.8rem" }}><strong>Advice.</strong> It prices what the chain says. What you do about it is yours.</p>
           </div>
           <div>
             <span className="stamp">excluded</span>

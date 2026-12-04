@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 const PAGES: ReadonlyArray<readonly [string, string]> = [
   ["/", "survey"],
   ["/watch", "watch"],
+  ["/checks", "what it checks"],
   ["/how", "how it works"],
   ["/books", "its books"],
 ];

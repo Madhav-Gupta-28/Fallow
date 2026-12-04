@@ -100,7 +100,7 @@ export default async function WatchPage() {
       <p className="kicker">WATCH · HEDERA MAINNET</p>
 
       <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>
-        You were fine last month. <span className="hl">The ledger moved.</span>
+        Nothing changed in your wallet. <span className="hl">Your income did.</span>
       </h1>
 
       <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
@@ -189,7 +189,7 @@ export default async function WatchPage() {
         </p>
         <WatchBuy priceHbar={priceHbar} />
         <div style={{ marginTop: "0.9rem" }}>
-          <PayInjected id="0.0.8428337" product="watch" label="Or pay with a browser wallet" />
+          <PayInjected id="0.0.8428337" product="watch" label="Pay with" />
         </div>
       </section>
 

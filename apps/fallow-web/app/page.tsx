@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
 import { runScan } from "@/lib/scan";
+import { SurveyForm } from "./SurveyForm";
 
 export const dynamic = "force-dynamic";
 
@@ -36,15 +36,8 @@ async function flagship(): Promise<Flagship | null> {
 const n = (x: number, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: max });
 
-async function go(formData: FormData) {
-  "use server";
-  const raw = String(formData.get("id") ?? "").trim();
-  if (raw.length === 0) redirect("/?empty=1");
-  redirect(`/scan/${encodeURIComponent(raw)}`);
-}
-
-export default async function Home({ searchParams }: { searchParams: Promise<{ empty?: string }> }) {
-  const [{ empty }, live] = await Promise.all([searchParams, flagship()]);
+export default async function Home() {
+  const live = await flagship();
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
@@ -61,29 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         it, unsigned.
       </p>
 
-      <form action={go} style={{ display: "flex", gap: "0.9rem", flexWrap: "wrap", alignItems: "center", marginTop: "1.6rem" }}>
-        <input
-          className="blank"
-          name="id"
-          defaultValue="0.0.8428337"
-          placeholder="0.0.8428337"
-          spellCheck={false}
-          autoComplete="off"
-          aria-label="Hedera account, token, contract or topic id"
-          style={{ fontSize: "1.4rem", minWidth: "14ch" }}
-        />
-        <button className="btn btn-ink" type="submit">Survey it</button>
-      </form>
-
-      {empty ? (
-        <p className="label" style={{ color: "var(--seal)", marginTop: "0.8rem" }}>
-          TYPE AN ID — LIKE 0.0.8428337
-        </p>
-      ) : (
-        <p className="label muted" style={{ marginTop: "0.8rem" }}>
-          NO WALLET NEEDED · NOTHING IS SIGNED
-        </p>
-      )}
+      <SurveyForm placeholder="0.0.8428337" />
 
       {live ? (
         <section className="section">
@@ -123,9 +94,44 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
       ) : null}
 
       <section className="section">
+        <p className="kicker">WHAT ELSE IT READS</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "22ch" }}>
+          Staking is six of the <span className="hl">twenty-six</span>.
+        </h2>
+        <div className="table-wrap" style={{ marginTop: "1.2rem" }}>
+          <table className="ledger">
+            <thead>
+              <tr><th>It also asks</th><th>Because</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Who can move your tokens without asking?</td>
+                <td className="muted">an approval outlives the thing it was for</td>
+              </tr>
+              <tr>
+                <td>Can anything you hold be frozen, or paused?</td>
+                <td className="muted">someone else still holds that key</td>
+              </tr>
+              <tr>
+                <td>Does a token take a cut when you send it?</td>
+                <td className="muted">and can that cut be raised later</td>
+              </tr>
+              <tr>
+                <td>Are rewards you earned about to expire?</td>
+                <td className="muted">Hedera keeps 365 periods, then they are gone</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style={{ marginTop: "1rem" }}>
+          <a className="lnk" href="/checks">See all twenty-six →</a>
+        </p>
+      </section>
+
+      <section className="section">
         <p className="kicker">SCHEDULE A · THE WHOLE LEDGER, COUNTED</p>
         <h2 style={{ marginTop: "0.7rem", maxWidth: "21ch" }}>
-          It is not one account, and it is not an accident.
+          Ten thousand accounts, losing the same way.
         </h2>
 
         <div className="table-wrap" style={{ marginTop: "1.3rem" }}>
@@ -167,38 +173,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           The whole network fixes 115 a day. It is not cost, and it is not laziness —{" "}
           <strong>nobody is told.</strong>
         </p>
-      </section>
-
-      <section className="section">
-        <p className="kicker">WHAT ELSE IT READS</p>
-        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
-          Staking is six of the twenty-six.
-        </h2>
-        <div className="table-wrap" style={{ marginTop: "1.2rem" }}>
-          <table className="ledger">
-            <thead>
-              <tr><th>It also asks</th><th>Because</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Who can move your tokens without asking?</td>
-                <td className="muted">an approval outlives the thing it was for</td>
-              </tr>
-              <tr>
-                <td>Can anything you hold be frozen, or paused?</td>
-                <td className="muted">someone else still holds that key</td>
-              </tr>
-              <tr>
-                <td>Does a token take a cut when you send it?</td>
-                <td className="muted">and can that cut be raised later</td>
-              </tr>
-              <tr>
-                <td>Are rewards you earned about to expire?</td>
-                <td className="muted">Hedera keeps 365 periods, then they are gone</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </section>
 
       <section className="section">

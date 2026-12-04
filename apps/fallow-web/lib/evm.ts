@@ -71,19 +71,37 @@ export type InjectedWallet = {
  * caller gets a cleanup function because a page that keeps listening after
  * it is gone collects wallets nobody asked for.
  */
+/**
+ * Wallets not offered here, and the order of the ones that are.
+ *
+ * HashPack announces itself as an EVM provider and so turns up in this row
+ * uninvited. It is the one wallet that reads Blockaid, which returns DRAINER
+ * for every `*.vercel.app` subdomain — including ones that have never been
+ * registered — so offering it here is offering a dead end. It stays reachable
+ * through WalletConnect for anyone who insists; it is not advertised.
+ *
+ * The order is a preference, not a filter: a wallet nobody listed still
+ * appears, just after the ones that are known to work.
+ */
+const NOT_OFFERED = ["hashpack"];
+const PREFERRED = ["rabby", "okx", "metamask"];
+
+const rank = (name: string) => {
+  const n = name.toLowerCase();
+  const i = PREFERRED.findIndex((p) => n.includes(p));
+  return i === -1 ? PREFERRED.length : i;
+};
+
 export function discover(onFound: (wallets: InjectedWallet[]) => void): () => void {
   const seen = new Map<string, InjectedWallet>();
   const onAnnounce = (e: Event) => {
     const d = (e as CustomEvent<{ info?: { uuid?: string; name?: string; icon?: string }; provider?: Eip1193 }>).detail;
     const uuid = d?.info?.uuid;
     if (!uuid || !d.provider || seen.has(uuid)) return;
-    seen.set(uuid, {
-      uuid,
-      name: d.info?.name ?? "Wallet",
-      icon: d.info?.icon ?? "",
-      provider: d.provider,
-    });
-    onFound([...seen.values()]);
+    const name = d.info?.name ?? "Wallet";
+    if (NOT_OFFERED.some((b) => name.toLowerCase().includes(b))) return;
+    seen.set(uuid, { uuid, name, icon: d.info?.icon ?? "", provider: d.provider });
+    onFound([...seen.values()].sort((a, b) => rank(a.name) - rank(b.name)));
   };
   window.addEventListener("eip6963:announceProvider", onAnnounce);
   window.dispatchEvent(new Event("eip6963:requestProvider"));
