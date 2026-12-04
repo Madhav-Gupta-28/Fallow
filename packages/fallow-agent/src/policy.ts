@@ -173,8 +173,19 @@ export function sustainability(
    * still be compared rather than quietly merged.
    */
   chainSpentTinybar?: bigint,
+  /**
+   * What the chain says was earned, when it is known.
+   *
+   * Revenue was read from the REVENUE records while cost had already moved
+   * to the chain, and that asymmetry hid a paying customer: the first buyer
+   * who was not us paid in USDC, no REVENUE record was ever written because
+   * the deployment holds no key, and the books showed nothing at all. Both
+   * sides of the income statement come from the same place now.
+   */
+  chainRevenueTinybar?: bigint,
 ): Sustainability {
-  const revenue = sum(books.revenueByAsset);
+  const booked_rev = sum(books.revenueByAsset);
+  const revenue = chainRevenueTinybar ?? booked_rev;
   const booked = sum(books.costByAsset);
   const cost = chainSpentTinybar ?? booked;
   const costSource = chainSpentTinybar === undefined ? "the topic" : "the chain";

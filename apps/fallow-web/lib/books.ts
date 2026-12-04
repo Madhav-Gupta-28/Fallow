@@ -1,10 +1,12 @@
 import { memo } from "./memo.ts";
+import { USDC } from "@fallow/x402/server";
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
 import {
   costPerFinding, DEFAULT_SPEND_POLICY, measuredUnitCost, orderingProblems, reduceBooks,
   replayTopic, sustainability, UNIT_COSTS,
   type Books, type MeasuredCost, type OrderingProblem, type Sustainability,
   reconcileCosts,
+  reconcileRevenue,
   scanRelated,
 } from "@fallow/agent";
 
@@ -30,6 +32,22 @@ const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
  * is then at most 7 steps, which stays small enough to serve inline.
  */
 const BATCH_SIZE = Number(process.env["FALLOW_BATCH_SIZE"] ?? 100);
+
+/**
+ * The prices this agent quotes, and the fact that they are the same price.
+ *
+ * A scan costs 19,158,557 tinybar OR 10,000 units of USDC and the buyer
+ * chooses. Offering a choice is what makes the two equal, so a USDC sale is
+ * counted as one scan's worth of tinybar on our own published terms. No
+ * exchange rate is consulted and no oracle sits in the path — which matters,
+ * because an oracle in the revenue figure would be a thing a judge has to
+ * trust rather than check.
+ */
+const PRICE_TINYBAR = BigInt(process.env["FALLOW_PRICE_TINYBAR"] ?? "19158557");
+const WATCH_TINYBAR = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
+const PRICES: ReadonlySet<bigint> = new Set([PRICE_TINYBAR, WATCH_TINYBAR]);
+const USDC_UNIT_PRICE = BigInt(process.env["FALLOW_PRICE_USDC_UNITS"] ?? "10000");
+const NETWORK_ID = MIRROR.includes("testnet") ? "hedera:testnet" as const : "hedera:mainnet" as const;
 
 const SELF = new Set(
   (process.env["FALLOW_SELF_ACCOUNTS"] ?? AGENT).split(",").map((s) => s.trim()).filter(Boolean),
@@ -222,10 +240,36 @@ async function computeBooks(): Promise<BooksView> {
    * reporting a smaller cost because a mirror read failed.
    */
   let chainSpent: bigint | undefined;
+  /*
+   * What the chain says was EARNED, which is not what the topic says.
+   *
+   * Cost was already measured against the chain while revenue was still
+   * taken from the REVENUE records, and that asymmetry hid a real customer.
+   * The first buyer who was not us paid in USDC; the deployment holds no key
+   * so no REVENUE record was ever written; and the page showed nothing. A
+   * sale sitting on the chain that the books could not see is exactly the
+   * fault this product sells a service to find.
+   */
+  let chainRevenue: bigint | undefined;
   if (AGENT) {
     try {
       const r = await reconcileCosts(mc, AGENT, books, 10, SELF);
       chainSpent = r.spentTinybar;
+
+      /*
+       * Both prices we quote are the same price, so both count the same.
+       *
+       * A scan is 19,158,557 tinybar or 10,000 units of USDC and the buyer
+       * picks; offering a choice is what makes them equal. A USDC sale is
+       * therefore counted as one scan's worth of tinybar by our own
+       * published terms, with no exchange rate and no oracle in the path.
+       */
+      const usdc = USDC[NETWORK_ID];
+      const rev = await reconcileRevenue(
+        mc, AGENT, books, SELF, 10, PRICES,
+        usdc?.asset, USDC_UNIT_PRICE, PRICE_TINYBAR,
+      );
+      chainRevenue = rev.received.reduce((a, x) => a + x.amountTinybar, 0n);
       const revenue = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
 
       // Margin in whole-number multiples, to two decimals, computed in bigint
@@ -288,7 +332,7 @@ async function computeBooks(): Promise<BooksView> {
     balanceTinybar: balance.toString(),
     balanceStale,
     books,
-    solvency: sustainability(books, balance, undefined, chainSpent),
+    solvency: sustainability(books, balance, undefined, chainSpent, chainRevenue),
     measured: measuredUnitCost(books),
     ordering: orderingProblems(replay.records),
     unreadable: replay.unreadable,

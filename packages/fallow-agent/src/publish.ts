@@ -377,6 +377,12 @@ export async function reconcileRevenue(
    * reachable so a caller must choose it rather than get it by accident.
    */
   prices: ReadonlySet<bigint> = new Set(),
+  /** USDC's token id on this network, when the agent quotes a USDC price. */
+  usdcToken?: string,
+  /** The quoted USDC price, in that token's smallest unit. */
+  usdcUnitPrice: bigint = 0n,
+  /** What one USDC-priced sale is worth in tinybar, by our own quote. */
+  usdcEquivalentTinybar: bigint = 0n,
 ): Promise<RevenueReconciliation> {
   const { items, truncated } = await mirror.paginate<{
     transaction_id?: string;
@@ -384,6 +390,7 @@ export async function reconcileRevenue(
     result?: string;
     nonce?: number;
     transfers?: { account?: string; amount?: number | string }[];
+    token_transfers?: { token_id?: string; account?: string; amount?: number | string }[];
   }>(
     // NOT filtered to cryptotransfer. A payment made from a browser wallet
     // over Hedera's EVM arrives as an ETHEREUMTRANSACTION, and filtering by
@@ -401,9 +408,31 @@ export async function reconcileRevenue(
     if (t.result !== "SUCCESS") continue;
     if (Number(t.nonce ?? 0) !== 0) continue;
     const transfers = t.transfers ?? [];
-    const credit = transfers
+    let credit = transfers
       .filter((x) => x.account === agentAccount)
       .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
+
+    /*
+     * A payment in USDC is still a payment.
+     *
+     * Fallow quotes two prices for the same scan and lets the buyer choose,
+     * and this reconciler read only the HBAR leg. The first customer who was
+     * not us took the USDC one — ten thousand units of 0.0.456858, which is
+     * the published price to the unit — and the books could not see a cent
+     * of it: the HBAR credit on that transaction is zero, because the only
+     * HBAR that moved was the facilitator paying the network fee.
+     *
+     * It is counted at the price we quote for it rather than at a market
+     * rate. The two quotes ARE the same price — that is what offering a
+     * choice means — so one USDC scan is worth one HBAR scan by our own
+     * published terms, and no oracle has to be trusted to say so.
+     */
+    if (credit <= 0n && usdcToken && usdcUnitPrice > 0n) {
+      const units = (t.token_transfers ?? [])
+        .filter((x) => x.token_id === usdcToken && x.account === agentAccount)
+        .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
+      if (units === usdcUnitPrice) credit = usdcEquivalentTinybar;
+    }
     if (credit <= 0n) continue;
 
     /*
