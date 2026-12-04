@@ -37,6 +37,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <footer className="colophon">
           <div className="doc">
             <div className="double-rule" style={{ marginBottom: "1.6rem" }} />
+            <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", marginBottom: "1.4rem" }}>
+              <Mark size={22} />
+              <span className="label muted">FALLOW · A SURVEY OF GROUND LYING IDLE</span>
+            </div>
             <div className="sigs">
               <div>
                 <div className="hand">the holder</div>

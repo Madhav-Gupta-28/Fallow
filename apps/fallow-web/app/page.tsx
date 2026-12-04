@@ -50,15 +50,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
       <p className="kicker">HEDERA MAINNET</p>
 
-      <h1 style={{ marginTop: "0.8rem", maxWidth: "18ch" }}>
-        Your wallet shows a balance. Not <span className="hl">what it costs you</span>.
+      <h1 style={{ marginTop: "0.8rem", maxWidth: "17ch" }}>
+        Your account can lose money while <span className="hl">nothing looks wrong</span>.
       </h1>
 
       <p className="lede lede-wide" style={{ marginTop: "1.4rem" }}>
-        Paste any Hedera id. Fallow reads the public ledger for twenty-six faults — a node that
-        stopped paying, a reward about to expire, a standing approval nobody revoked, a token that
-        can be frozen — prices each one in dollars a year against the field it read, and hands you
-        the transaction that fixes it, unsigned.
+        The balance is right. The wallet says staked. A reward is pending. And the node you picked
+        shut down a year ago, so none of it is growing. Paste any Hedera id and Fallow tells you,
+        in dollars a year, what that is costing — then hands you the one transaction that fixes
+        it, unsigned.
       </p>
 
       <form action={go} style={{ display: "flex", gap: "0.9rem", flexWrap: "wrap", alignItems: "center", marginTop: "1.6rem" }}>
