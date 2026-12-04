@@ -251,6 +251,7 @@ async function computeBooks(): Promise<BooksView> {
    * fault this product sells a service to find.
    */
   let chainRevenue: bigint | undefined;
+  let chainExternal: { payers: string[]; tinybar: bigint } | undefined;
   if (AGENT) {
     try {
       const r = await reconcileCosts(mc, AGENT, books, 10, SELF);
@@ -270,6 +271,11 @@ async function computeBooks(): Promise<BooksView> {
         usdc?.asset, USDC_UNIT_PRICE, PRICE_TINYBAR,
       );
       chainRevenue = rev.received.reduce((a, x) => a + x.amountTinybar, 0n);
+      const ext = rev.received.filter((x) => x.external);
+      chainExternal = {
+        payers: [...new Set(ext.map((x) => x.payer))].sort(),
+        tinybar: ext.reduce((a, x) => a + x.amountTinybar, 0n),
+      };
       const revenue = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
 
       // Margin in whole-number multiples, to two decimals, computed in bigint
@@ -332,7 +338,7 @@ async function computeBooks(): Promise<BooksView> {
     balanceTinybar: balance.toString(),
     balanceStale,
     books,
-    solvency: sustainability(books, balance, undefined, chainSpent, chainRevenue),
+    solvency: sustainability(books, balance, undefined, chainSpent, chainRevenue, chainExternal),
     measured: measuredUnitCost(books),
     ordering: orderingProblems(replay.records),
     unreadable: replay.unreadable,

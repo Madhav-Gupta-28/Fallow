@@ -183,13 +183,25 @@ export function sustainability(
    * sides of the income statement come from the same place now.
    */
   chainRevenueTinybar?: bigint,
+  /**
+   * The external payers the chain shows, when they are known.
+   *
+   * `books.externalPayers` is replayed from the topic, so it lists only the
+   * payers a REVENUE record was written for — and the deployment holds no
+   * key, so it writes none. Three different accounts that are not ours have
+   * paid this agent and the page named one, because that one happened to be
+   * published by a script run. Who paid is a fact about the chain, not about
+   * which of our processes was holding a key that day.
+   */
+  chainExternal?: { readonly payers: readonly string[]; readonly tinybar: bigint },
 ): Sustainability {
   const booked_rev = sum(books.revenueByAsset);
   const revenue = chainRevenueTinybar ?? booked_rev;
   const booked = sum(books.costByAsset);
   const cost = chainSpentTinybar ?? booked;
   const costSource = chainSpentTinybar === undefined ? "the topic" : "the chain";
-  const external = sum(books.externalRevenueByAsset);
+  const external = chainExternal?.tinybar ?? sum(books.externalRevenueByAsset);
+  const externalPayers = chainExternal?.payers ?? books.externalPayers;
   const netT = revenue - cost;
   const spendable = balanceTinybar > policy.floorTinybar
     ? balanceTinybar - policy.floorTinybar : 0n;
@@ -204,9 +216,9 @@ export function sustainability(
     {
       id: "external-revenue",
       requirement: "Revenue from counterparties other than the builder",
-      met: external > 0n && books.externalPayers.length > 0,
-      evidence: books.externalPayers.length > 0
-        ? `${external} tinybar from ${books.externalPayers.join(", ")}`
+      met: external > 0n && externalPayers.length > 0,
+      evidence: externalPayers.length > 0
+        ? `${external} tinybar from ${externalPayers.length} payer${externalPayers.length === 1 ? "" : "s"}: ${externalPayers.join(", ")}`
         : "no payer yet that is not one of our own accounts",
     },
     {
