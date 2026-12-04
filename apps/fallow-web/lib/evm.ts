@@ -1,17 +1,25 @@
 /**
  * Paying with an injected wallet.
  *
- * HashPack's scanner calls this deployment a malicious dApp, and the two
- * causes that were ours — an identity that changed with the hostname, and an
- * icon that 404'd — did not change its mind. What is left is the domain:
- * `*.vercel.app` carries other people's phishing history, and no amount of
- * correct metadata buys back a reputation that was never ours to begin with.
+ * HashPack calls this deployment a malicious dApp, and the two causes that
+ * were ours — an identity that changed with the hostname, and an icon that
+ * 404'd — did not change its mind. The reason is not this site. HashPack
+ * reads Blockaid, and Blockaid returns DRAINER / CRITICAL for every
+ * `*.vercel.app` subdomain measured: this one, a competitor's, Vercel's own
+ * `ai-sdk.vercel.app`, and one invented for the test that has never been
+ * registered and serves 404. The bare apex comes back clean, so it is a
+ * wildcard over the subdomains rather than a reputation anyone earned.
  *
- * An earlier build never had this problem, and not because it was more careful. It talks
- * to Hedera's EVM through an injected wallet, so a Hedera wallet's dApp
- * blacklist is never consulted at all. The same door is open here, because
- * Fallow's payment is not a contract call or anything exotic — it is sending
- * HBAR to an account, and on the EVM that is a plain value transfer.
+ * An injected wallet never asks. It talks to Hedera's EVM, so a Hedera
+ * wallet's dApp list is not consulted at all, and that door is open here
+ * because Fallow's payment is not a contract call or anything exotic — it is
+ * sending HBAR to an account, and on the EVM that is a plain value transfer.
+ *
+ * It opens for the payment only. The staking fix is a native
+ * CRYPTOUPDATEACCOUNT, and the precompile that would expose it to the EVM
+ * (HIP-1522 at 0x16a) is not live on mainnet: `stakeToNode` returns empty,
+ * exactly like an invented selector, while `hbarAllowance` reverts because it
+ * is recognised. So an injected wallet can buy a scan and cannot sign a fix.
  *
  * Verified against mainnet before any of this was written: Hashio answers on
  * chain 295, the agent's EVM address `0xaa1a74…8d26` reports exactly the

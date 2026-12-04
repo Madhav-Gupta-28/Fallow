@@ -8,13 +8,13 @@ import {
 /**
  * Pay with a browser wallet, over Hedera's EVM.
  *
- * This exists because HashPack's scanner calls this deployment malicious and
- * fixing the two causes that were ours did not change its mind — what is left
- * is the domain, and `*.vercel.app` carries other people's history. An earlier
- * build never hit that wall, not by being more careful but by never asking a Hedera
- * wallet's blacklist anything: it talks to the EVM through an injected
- * wallet. The same door is open here, because sending HBAR to an account is a
- * plain value transfer on chain 295.
+ * This exists because HashPack calls this deployment malicious and fixing the
+ * two causes that were ours did not change its mind. It is not about this
+ * site: HashPack reads Blockaid, which returns DRAINER for every
+ * `*.vercel.app` subdomain measured — including Vercel's own, and including
+ * one invented for the test that has never existed. An injected wallet never
+ * asks that list anything, because sending HBAR to an account is a plain
+ * value transfer on chain 295.
  *
  * The payment is verified by the server against the mirror node, not by this
  * page. An EVM hash resolves to a consensus timestamp and from there to the
