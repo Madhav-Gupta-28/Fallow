@@ -37,9 +37,9 @@
   --seal:    #d4161b;
   --sign:    #1d3fbf;
 
-  --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
-  --font-mono:  "Courier Prime", "Courier New", monospace;
-  --font-hand:  "Caveat", "Comic Sans MS", cursive;
+  --font-serif: var(--f-serif), Georgia, "Times New Roman", serif;
+  --font-mono:  var(--f-mono), "Courier New", monospace;
+  --font-hand:  var(--f-hand), "Comic Sans MS", cursive;
 
   color-scheme: light;
 }

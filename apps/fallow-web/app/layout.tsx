@@ -1,5 +1,43 @@
 import type { Metadata } from "next";
+import { Caveat, Courier_Prime, EB_Garamond } from "next/font/google";
 import "./globals.css";
+
+/*
+ * The fonts are fetched at build time and served from this origin.
+ *
+ * They were pulled in by an @import inside globals.css, which cannot be
+ * discovered until that stylesheet has itself been fetched and parsed: HTML,
+ * then our CSS, then Google's CSS, then the font files. Moving it to a <link>
+ * in the head was the obvious repair and silently did not work — Next does
+ * not render a stylesheet link written into a layout's <head>, so the tag
+ * vanished from the output and the site quietly fell back to Georgia. The
+ * served HTML said so; the source looked right.
+ *
+ * Self-hosting removes the question. No DNS, no TLS handshake and no
+ * round trip to a third party before the first glyph, and nothing about
+ * whether a <link> survives rendering. Only the faces the site actually sets
+ * are requested: 400, 700 and 800, plus one italic for the single <em> on
+ * /books. The old request also asked for 500, 600 and a 600 italic.
+ */
+const serif = EB_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "700", "800"],
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--f-serif",
+});
+const mono = Courier_Prime({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  display: "swap",
+  variable: "--f-mono",
+});
+const hand = Caveat({
+  subsets: ["latin"],
+  weight: ["700"],
+  display: "swap",
+  variable: "--f-hand",
+});
 import { Nav } from "./Nav";
 import { Mark } from "./Mark";
 
@@ -14,12 +52,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${serif.variable} ${mono.variable} ${hand.variable}`}>
       <head>
         <meta name="claude:viewport-fit-sides" content="cover" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,700;0,800;1,400&family=Courier+Prime:wght@400;700&family=Caveat:wght@700&display=swap" />
       </head>
       <body>
         <header className="masthead">
