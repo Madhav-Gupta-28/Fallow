@@ -2,7 +2,21 @@ import type { Metadata } from "next";
 import { readBooks } from "@/lib/books";
 import { Flow } from "./Flow";
 
-export const dynamic = "force-dynamic";
+/*
+ * Rendered at most once every 45 seconds, not once per visitor.
+ *
+ * `force-dynamic` meant every single request re-rendered this page and
+ * re-read Hedera's mirror node. The in-process memo helped only within one
+ * warm instance, and serverless keeps handing you new ones, so most visitors
+ * paid the full read. Measured against production: a fresh render costs
+ * roughly half a second, and every visitor was paying it.
+ *
+ * the topic does not change between two people opening this a second apart, and the page prints the moment it read, so what is shown stays
+ * checkable either way. Every API route keeps `force-dynamic` — the paid one
+ * takes money and the pay routes build and verify transactions, where a
+ * cached answer is a correctness bug rather than a fast page.
+ */
+export const revalidate = 45;
 
 export const metadata: Metadata = {
   title: "Its own books — Fallow",
