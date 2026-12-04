@@ -29,6 +29,7 @@ export default async function BooksPage() {
   const r = v.reconciliation;
   const met = s.qualifications.filter((q) => q.met).length;
   const gap = r ? BigInt(r.unbookedTinybar) : 0n;
+  const over = r ? BigInt(r.overbookedTinybar) : 0n;
   // What the headline's own label describes: revenue against the recurring
   // cost of doing the work, with the one-off cost of existing kept out of it.
   const workNet = r
@@ -143,8 +144,18 @@ export default async function BooksPage() {
         <section className="section">
           <p className="kicker">THE RECONCILIATION</p>
           <h2 style={{ marginTop: "0.7rem" }}>
+            {/*
+              * Three states, not two. The heading used to read "matches the
+              * chain" whenever the ledger was not behind it, which included
+              * the case it was actually in: ahead of it, claiming spend the
+              * chain never charged. Saying "matches" above a row showing a
+              * whole HBAR of disagreement is the exact failure this page is
+              * supposed to catch.
+              */}
             {gap > 0n ? (
               <>This ledger is <span className="hl">behind the chain</span>.</>
+            ) : over > 0n ? (
+              <>This ledger claims <span className="hl">more than the chain shows</span>.</>
             ) : (
               <>This ledger matches the chain.</>
             )}
