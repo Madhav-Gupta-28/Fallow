@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Pairing } from "@/app/Pairing";
 import {
   CHAIN, NoProjectId, WC_PROJECT_ID,
   connect, disconnect, qrDataUrl, restore, signAndExecute, type Session,
@@ -172,19 +173,7 @@ export function FixAction({ id, findingId }: { id: string; findingId: string }) 
         ) : null}
       </div>
 
-      {phase.s === "pairing" && (
-        <div className="pairing">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={phase.qr} alt="WalletConnect pairing QR code" width={210} height={210} />
-          <div>
-            <p className="wstate">Scan with HashPack, Kabila or Blade — or open the link on this device.</p>
-            <p style={{ margin: "0.5rem 0 0" }}>
-              <a className="btn btn-ghost" href={phase.uri}>Open in a wallet on this device</a>
-            </p>
-            <p className="wstate" style={{ marginTop: "0.5rem" }}>Connecting to {CHAIN}.</p>
-          </div>
-        </div>
-      )}
+      {phase.s === "pairing" && <Pairing uri={phase.uri} qr={phase.qr} />}
 
       {wrongAccount && (
         <p className="why" style={{ borderLeftColor: "var(--loss)" }}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Pairing } from "@/app/Pairing";
 import { connect, qrDataUrl, restore, signAndExecute, WC_PROJECT_ID, type Session } from "@/lib/wallet";
 
 /**
@@ -129,18 +130,7 @@ export function WatchBuy({ priceHbar }: { priceHbar: string }) {
           : "you can watch any account, not only one you hold"}
       </p>
 
-      {phase.s === "pairing" && (
-        <div className="pairing">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={phase.qr} alt="WalletConnect pairing QR code" width={210} height={210} />
-          <div>
-            <p className="wstate">Scan with HashPack, Kabila or Blade.</p>
-            <p style={{ margin: "0.5rem 0 0" }}>
-              <a className="btn btn-ghost" href={phase.uri}>Open a wallet on this device</a>
-            </p>
-          </div>
-        </div>
-      )}
+      {phase.s === "pairing" && <Pairing uri={phase.uri} qr={phase.qr} />}
 
       {phase.s === "done" && (
         <p className="why" style={{ borderLeftColor: "var(--ok)" }}>
