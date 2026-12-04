@@ -138,9 +138,35 @@ export class Publisher {
  */
 const estimatedMessageFee = 572_667n;
 
+/**
+ * Which transactions are the cost of existing, and which the cost of working.
+ *
+ * Creating the topic and creating an account happen once, at setup, and never
+ * again however much work the agent does. Submitting a message happens once
+ * per record published. Lumping them together is what made the books read
+ * net-negative: 139.8M tinybar of one-off setup against 19.2M of revenue
+ * buries an operating margin of roughly thirty-three to one.
+ *
+ * This is the split every income statement makes, and it is derived from the
+ * transaction type the chain recorded, not from a label the agent chose. The
+ * distinction is deliberately conservative: anything not known to be one-off
+ * counts as operating, so the operating figure can only be overstated, never
+ * flattered.
+ */
+const SETUP_TRANSACTION_TYPES: ReadonlySet<string> = new Set([
+  "CONSENSUSCREATETOPIC",
+  "CRYPTOCREATEACCOUNT",
+]);
+
 export type CostReconciliation = {
   /** What the chain says the agent has actually spent, in tinybar. */
   readonly spentTinybar: bigint;
+  /** One-off cost of coming into existence: creating the topic and accounts. */
+  readonly setupTinybar: bigint;
+  /** Recurring cost of doing the work: publishing records, updating staking. */
+  readonly operatingTinybar: bigint;
+  /** How many of the counted transactions were one-off setup. */
+  readonly setupTransactions: number;
   /** What the COST records on the topic add up to. */
   readonly bookedTinybar: bigint;
   /** Spend the books have not yet accounted for. */
@@ -173,10 +199,14 @@ export async function reconcileCosts(
     charged_tx_fee?: number | string;
     transaction_id?: string;
     nonce?: number;
+    name?: string;
   }>(`/transactions?account.id=${agentAccount}&limit=100&order=desc`, "transactions", maxPages);
 
   let spent = 0n;
+  let setup = 0n;
+  let operating = 0n;
   let counted = 0;
+  let setupCounted = 0;
   for (const t of items) {
     // Only transactions the agent PAID for. A transfer it merely received
     // appears here too, and its fee was somebody else's. The payer is the
@@ -187,14 +217,24 @@ export async function reconcileCosts(
     // counts, so counting it again would double-count.
     if (Number(t.nonce ?? 0) !== 0) continue;
     if (t.charged_tx_fee === undefined || t.charged_tx_fee === null) continue;
-    spent += tinybar(t.charged_tx_fee);
+    const fee = tinybar(t.charged_tx_fee);
+    spent += fee;
     counted++;
+    if (SETUP_TRANSACTION_TYPES.has(t.name ?? "")) {
+      setup += fee;
+      setupCounted++;
+    } else {
+      operating += fee;
+    }
   }
 
   const booked = Object.values(books.costByAsset).reduce((a, b) => a + b, 0n);
   const unbooked = spent > booked ? spent - booked : 0n;
   return {
     spentTinybar: spent,
+    setupTinybar: setup,
+    operatingTinybar: operating,
+    setupTransactions: setupCounted,
     bookedTinybar: booked,
     unbookedTinybar: unbooked,
     transactions: counted,

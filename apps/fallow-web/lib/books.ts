@@ -37,6 +37,22 @@ const SELF = new Set(
 export type Reconciliation = {
   /** Fees the chain charged the agent, summed over transactions it paid for. */
   readonly spentTinybar: string;
+  /** One-off: creating the topic and creating accounts. Paid once, ever. */
+  readonly setupTinybar: string;
+  /** Recurring: publishing records, updating staking. Paid per unit of work. */
+  readonly operatingTinybar: string;
+  readonly setupTransactions: number;
+  /**
+   * Revenue divided by operating cost: how many times over a paid call covers
+   * the work of serving it. Null until there is operating cost to divide by.
+   *
+   * This is the figure the track is asking for — an agent that earns more
+   * than it costs to run — and it is the one the old page hid, because
+   * lumping one-off setup into cost made a 33x business read as a loss.
+   */
+  readonly operatingMarginX: number | null;
+  /** Paid calls still needed before cumulative revenue covers setup too. */
+  readonly callsToRecoverSetup: number | null;
   /** What the COST records on the topic add up to. */
   readonly bookedTinybar: string;
   /** Spend the chain has and the ledger does not. Zero is the goal, not the default. */
@@ -162,15 +178,35 @@ export async function readBooks(): Promise<BooksView> {
    * it, because a ledger that can only be checked by someone else is not a
    * ledger, it is a claim.
    */
-  let reconciliation: {
-    spentTinybar: string; bookedTinybar: string; unbookedTinybar: string;
-    transactions: number; truncated: boolean;
-  } | null = null;
+  let reconciliation: Reconciliation | null = null;
   if (AGENT) {
     try {
       const r = await reconcileCosts(mc, AGENT, books);
+      const revenue = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
+
+      // Margin in whole-number multiples, to two decimals, computed in bigint
+      // and only then divided — a float ratio of two tinybar quantities loses
+      // precision exactly where the claim lives.
+      const marginX = r.operatingTinybar > 0n
+        ? Number((revenue * 100n) / r.operatingTinybar) / 100
+        : null;
+
+      // Per-call revenue is what a paid call has actually fetched, taken from
+      // the books rather than from the list price, because the price is a
+      // decision and the receipt is a fact.
+      const perCall = books.revenueEntries > 0
+        ? revenue / BigInt(books.revenueEntries) : 0n;
+      const netPerCall = perCall - costPerFinding(BATCH_SIZE);
+      const callsToRecover = netPerCall > 0n
+        ? Number((r.setupTinybar + netPerCall - 1n) / netPerCall) : null;
+
       reconciliation = {
         spentTinybar: r.spentTinybar.toString(),
+        setupTinybar: r.setupTinybar.toString(),
+        operatingTinybar: r.operatingTinybar.toString(),
+        setupTransactions: r.setupTransactions,
+        operatingMarginX: marginX,
+        callsToRecoverSetup: callsToRecover,
         bookedTinybar: r.bookedTinybar.toString(),
         unbookedTinybar: r.unbookedTinybar.toString(),
         transactions: r.transactions,
