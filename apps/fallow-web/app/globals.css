@@ -358,3 +358,19 @@ button.linkish {
   font: inherit; color: var(--accent); background: none; border: 0;
   padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
 }
+
+/* ------------------------------------------------------------- skeletons */
+
+/* Shown while a page waits on the mirror node. The animation is dropped for
+ * anyone who has asked for less motion; the block itself still reads as a
+ * placeholder without it. */
+.sk {
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--bg-sink) 25%, var(--line-soft) 37%, var(--bg-sink) 63%);
+  background-size: 400% 100%;
+  animation: sk 1.4s ease-in-out infinite;
+}
+.sk-line { height: 0.78rem; margin: 0.55rem 0; max-width: 100%; }
+.sk-fig { height: 3.6rem; width: min(16rem, 70%); margin: 0.2rem 0 0.9rem; }
+@keyframes sk { 0% { background-position: 100% 50% } 100% { background-position: 0 50% } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none } }
