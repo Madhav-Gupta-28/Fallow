@@ -7,7 +7,7 @@ import type { Books } from "./books.ts";
  * top-ups" — and it is the one Fallow is structurally best placed to meet, so
  * it is stated as arithmetic rather than as an intention. One paid call earns
  * 19,158,557 tinybar at $0.01 and costs one HCS message to record, which is a
- * measured 572,667 tinybar. That is a 33x margin, so the agent cannot spend
+ * measured 356,025 tinybar. That is a 53.8x margin, so the agent cannot spend
  * itself to death on work it is paid for. What could kill it is unpaid work,
  * and that is what the stances below govern.
  */

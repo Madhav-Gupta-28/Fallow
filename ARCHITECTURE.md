@@ -1508,9 +1508,10 @@ measured numbers rather than a promise.
 | | Tinybar | Source |
 | --- | --- | --- |
 | One paid call earns | **19,158,557** | $0.01 at $0.052196/HBAR, converted by `@fallow/x402` |
-| One HCS message costs | **572,667** | `CONSENSUSSUBMITMESSAGE` median, `nonce == 0` |
-| …but it carries 100 findings | **5,726** each | one Merkle root per batch ([§6.6](#66-what-the-field-taught-us-and-what-we-did-differently)) |
-| Margin | **3,345×** | both sides measured, neither assumed |
+| One HCS message costs Fallow | **356,025** | `CONSENSUSSUBMITMESSAGE` median over Fallow's own 14 |
+| …but it carries 100 findings | **3,560** each | one Merkle root per batch ([§6.6](#66-what-the-field-taught-us-and-what-we-did-differently)) |
+| Margin | **5,381×** | both sides measured, neither assumed |
+| Unbatched, one record per finding | **53.8×** | the same division without the Merkle root |
 
 Paid work therefore cannot run the treasury down. **Unpaid work can** — the free scan is the
 only thing that spends with nothing coming back — so the free scan is what stops first. Three
@@ -1601,7 +1602,7 @@ constants: a mechanism is cheaper to delete than to maintain.**
 other prizes. Its LLM-written reasons would put a model in the scan path, and Fallow's findings
 are reproducible from a recorded fixture precisely because nothing in that path is
 non-deterministic. Hederamind's demand-responsive pricing (±10% on call volume) is sound but
-noise against a 3,345x margin.
+noise against a 5,381x margin.
 
 ## 7. User flows
 

@@ -4,10 +4,10 @@ import { createHash } from "node:crypto";
  * A Merkle tree over blueprint digests, so many findings cost one HCS message.
  *
  * This is the arithmetic that decides the "Most Profitable Agent" question.
- * One `CONSENSUSSUBMITMESSAGE` is a measured 572,667 tinybar. Publishing one
+ * One `CONSENSUSSUBMITMESSAGE` costs Fallow a measured 356,025 tinybar. Publishing one
  * `FINDING` per scan makes that the marginal cost of every scan, so a free
  * scan costs real money and the margin on a paid one is 33x. Publishing a
- * batch of 100 digests under one root costs the same 572,667 tinybar for all
+ * batch of 100 digests under one root costs the same 356,025 tinybar for all
  * of them — 5,727 each — and every finding in the batch is still individually
  * provable against a root the network timestamped.
  *

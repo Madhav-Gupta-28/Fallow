@@ -235,7 +235,7 @@ test("a solvency decision round-trips and is neither revenue nor cost", () => {
 });
 
 test("unpaid work is what gets stopped first, because paid work pays for itself", () => {
-  // One paid call earns 19,158,557 tinybar and costs 572,667 to record: 33x.
+  // One paid call earns 19,158,557 tinybar and costs 356,025 to record: 53.8x.
   // So paid work can never run the treasury down. A free scan can.
   const comfortable = 5n * 100_000_000n;
   const low = 150_000_000n;                 // above the floor, below frugal
@@ -264,7 +264,7 @@ test("the floor is one whole HBAR, and the reason is the staking arithmetic", ()
 });
 
 test("the price clears the measured cost by a wide margin", () => {
-  // 19,158,557 tinybar at $0.01 against one 572,667 tinybar HCS message.
+  // 19,158,557 tinybar at $0.01 against one 356,025 tinybar HCS message.
   const price = 19_158_557n;
   assert.equal(priceClearsCost(price, UNIT_COSTS.publishRecord), true);
   assert.ok(price / UNIT_COSTS.publishRecord >= 33n, "a 33x margin, measured both sides");
@@ -288,7 +288,7 @@ test("every qualification reads false until the chain says otherwise", () => {
   const s1 = sustainability(proven, 5n * 100_000_000n);
   const met = s1.qualifications.filter((q) => q.met).map((q) => q.id).sort();
   assert.deepEqual(met, ["earns-and-spends", "external-revenue", "ledger-on-hashscan", "own-input-paid"]);
-  // Revenue of 19,158 against a cost of 572,667 is a loss, so this one stays false.
+  // Revenue of 19,158 against a cost of 356,025 is a loss, so this one stays false.
   assert.equal(s1.selfFunding, false, "one $0.01 call does not yet cover a record");
   assert.ok(s1.netTinybar < 0n);
 

@@ -25,7 +25,7 @@ const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
 /**
  * How many findings go under one Merkle root.
  *
- * One HCS message is a measured 572,667 tinybar whatever it carries, so this
+ * One HCS message costs Fallow a measured 356,025 tinybar whatever it carries, so this
  * number divides the marginal cost of a finding. 100 is chosen because a proof
  * is then at most 7 steps, which stays small enough to serve inline.
  */
