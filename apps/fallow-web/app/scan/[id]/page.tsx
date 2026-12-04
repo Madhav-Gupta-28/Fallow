@@ -5,6 +5,7 @@ import { runScan, ScanFailed } from "@/lib/scan";
 import { FixAction } from "./FixAction";
 import { PayAndScan } from "./PayAndScan";
 import { PayInjected } from "@/app/PayInjected";
+import { asked as questionsFor, TOTAL } from "@/lib/catalogue";
 
 export const dynamic = "force-dynamic";
 
@@ -132,6 +133,8 @@ function Survey({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; 
         </section>
       )}
 
+      <Clear bp={bp} meta={meta} />
+
       {costed.length > 0 && (
         <section className="section">
           <p className="kicker">REMEDY</p>
@@ -227,35 +230,79 @@ function FindingClause({ f, i, target }: { f: Finding; i: number; target: string
   );
 }
 
-function Provenance({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; requests: number; asked: string }) {
-  const rows: ReadonlyArray<readonly [string, React.ReactNode]> = [
-    ["asked", asked],
-    ["resolved", `${bp.id} · ${bp.kind}`],
-    ["read at", when(bp.readAt)],
-    ["rate", `$${bp.rateUsed.toFixed(6)} per HBAR${bp.rateStale ? " (too old to present)" : ""}`],
-    ["reward cap", `${bp.rewardCap} tinybar per HBAR per day`],
-    ["reads", `${requests} GETs, no writes · ${meta.requests} for this id`],
-    ["tokens", meta.tokensFound === 0 ? "none held" : `${meta.tokensChecked} of ${meta.tokensFound} checked`],
-    ["json", <a key="j" className="lnk" href={`/api/scan/${encodeURIComponent(bp.id)}`}>/api/scan/{bp.id}</a>],
-    ["hashscan", <a key="h" className="lnk" href={`https://hashscan.io/mainnet/account/${bp.id}`}>check it yourself ↗</a>],
-  ];
+/**
+ * The questions that found nothing.
+ *
+ * A survey that prints two findings and stops looks like a tool that knows
+ * two things. It asked every question that applies to this kind of id and
+ * most of them came back clean, which is the actual result and is worth more
+ * to the reader than the silence was — a clean answer to "who can spend your
+ * HBAR" is not nothing, it is the thing they wanted to know.
+ *
+ * Which questions apply is derived from the same catalogue /checks renders,
+ * so the two pages cannot drift into disagreeing about what Fallow does.
+ */
+function Clear({ bp, meta }: { bp: Blueprint; meta: ReadMeta }) {
+  const all = questionsFor(bp.kind, meta.tokensFound > 0);
+  const hit = new Set(bp.findings.map((f) => f.id));
+  const clean = all.filter((c) => !hit.has(c.id));
+  if (clean.length === 0) return null;
 
   return (
     <section className="section">
-      <div className="double-rule" style={{ marginBottom: "1.1rem" }} />
-      <p className="kicker">FIELD NOTES</p>
-      <div className="table-wrap" style={{ marginTop: "0.8rem" }}>
+      <p className="kicker">ASKED AND CLEAR</p>
+      <h2 style={{ marginTop: "0.7rem" }}>
+        {all.length} of the {TOTAL} questions apply here.{" "}
+        <span className="hl">{clean.length} came back clean.</span>
+      </h2>
+      <div className="table-wrap" style={{ marginTop: "1.1rem" }}>
         <table className="ledger">
           <tbody>
-            {rows.map(([k, v]) => (
-              <tr key={k}>
-                <td className="label" style={{ width: "11rem" }}>{k}</td>
-                <td className="typed" style={{ fontSize: 14 }}>{v}</td>
+            {clean.map((c) => (
+              <tr key={c.id}>
+                <td>{c.asks}</td>
+                <td className="num muted" style={{ width: "8rem", textAlign: "right" }}>no</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <p className="typed muted" style={{ fontSize: 13, marginTop: "0.8rem" }}>
+        the other {TOTAL - all.length} apply to tokens, contracts and topics —{" "}
+        <a className="lnk" href="/checks">see all {TOTAL}</a>
+      </p>
+    </section>
+  );
+}
+
+function Provenance({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; requests: number; asked: string }) {
+  /*
+   * Nine rows became two sentences and two links.
+   *
+   * The point of this block is that a reader can check the figures, and nine
+   * labelled rows of jargon is not how that is done — "reward cap", "reads",
+   * "tokens" and "rate" were four rows saying one thing: here is what was
+   * read, when, and at what price. The two things worth their own line are
+   * the two that let somebody go and look: the JSON this page was built from,
+   * and the account on HashScan.
+   */
+  const resolved = asked === bp.id ? bp.id : `${asked} → ${bp.id}`;
+  return (
+    <section className="section">
+      <div className="double-rule" style={{ marginBottom: "1.1rem" }} />
+      <p className="kicker">CHECK IT YOURSELF</p>
+      <p className="typed muted" style={{ fontSize: 14, marginTop: "0.8rem", maxWidth: "62ch" }}>
+        {resolved} · {bp.kind} · read {when(bp.readAt)} in {requests} GETs and no writes.
+        {bp.rateStale
+          ? " The HBAR price was too old to present, so dollar figures are withheld."
+          : ` Converted at $${bp.rateUsed.toFixed(6)} per HBAR.`}
+        {meta.tokensFound > 0 ? ` ${meta.tokensChecked} of ${meta.tokensFound} tokens checked.` : ""}
+      </p>
+      <p style={{ marginTop: "0.9rem" }}>
+        <a className="lnk" href={`/api/scan/${encodeURIComponent(bp.id)}`}>the JSON this page was built from</a>
+        {" · "}
+        <a className="lnk" href={`https://hashscan.io/mainnet/account/${bp.id}`}>the account on HashScan ↗</a>
+      </p>
     </section>
   );
 }

@@ -29,6 +29,11 @@ export default async function BooksPage() {
   const r = v.reconciliation;
   const met = s.qualifications.filter((q) => q.met).length;
   const gap = r ? BigInt(r.unbookedTinybar) : 0n;
+  // What the headline's own label describes: revenue against the recurring
+  // cost of doing the work, with the one-off cost of existing kept out of it.
+  const workNet = r
+    ? BigInt(s.revenueTinybar) - BigInt(r.operatingTinybar)
+    : BigInt(s.netTinybar);
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
@@ -47,13 +52,27 @@ export default async function BooksPage() {
       {v.live ? (
         <div className="sheet sheet-pad" style={{ marginTop: "1.8rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
           <div style={{ flex: "1 1 18rem" }}>
+            {/*
+              * The headline said "revenue, less what it cost to work" over a
+              * number that also subtracted the one-off cost of existing. The
+              * label described one figure and the figure was another, which is
+              * the fault this whole site is about. It now shows what it says,
+              * and the all-in total — the less flattering one — sits beside it
+              * rather than being dropped.
+              */}
             <p className="label muted">REVENUE, LESS WHAT IT COST TO WORK</p>
-            <p className="num" style={{ fontSize: "clamp(2.2rem,6vw,3.6rem)", lineHeight: 1, fontWeight: 700, margin: "0.4rem 0", color: s.netTinybar < 0n ? "var(--seal)" : "var(--sign)" }}>
-              {s.netTinybar < 0n ? "" : "+"}{hbar(s.netTinybar)} ℏ
+            <p className="num" style={{ fontSize: "clamp(2.2rem,6vw,3.6rem)", lineHeight: 1, fontWeight: 700, margin: "0.4rem 0", color: workNet < 0n ? "var(--seal)" : "var(--sign)" }}>
+              {workNet < 0n ? "" : "+"}{hbar(workNet)} ℏ
             </p>
             <p className="typed muted" style={{ fontSize: 14, margin: 0 }}>
-              {hbar(s.revenueTinybar)} earned · {hbar(s.costTinybar)} recorded as cost
+              {hbar(s.revenueTinybar)} earned · {r ? hbar(r.operatingTinybar) : "0"} spent working
             </p>
+            {r && (
+              <p className="typed muted" style={{ fontSize: 14, margin: "0.7rem 0 0" }}>
+                All in, including the {hbar(r.setupTinybar)} ℏ it cost to exist at all:{" "}
+                <strong style={{ color: "var(--seal)" }}>{hbar(s.netTinybar)} ℏ</strong>
+              </p>
+            )}
           </div>
           <div className={`seal ${met === s.qualifications.length ? "blue" : ""}`} style={{ ["--s" as string]: "142px" }}>
             {met} of {s.qualifications.length}
@@ -147,12 +166,21 @@ export default async function BooksPage() {
                     {hbar(r.unbookedTinybar)} ℏ
                   </td>
                 </tr>
+                <tr>
+                  <td><strong>Recorded that the chain does not show</strong></td>
+                  <td className="num" style={{ color: BigInt(r.overbookedTinybar) > 0n ? "var(--seal)" : "inherit", fontWeight: 700 }}>
+                    {hbar(r.overbookedTinybar)} ℏ
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
           <p className="typed muted" style={{ fontSize: 13, marginTop: "0.8rem" }}>
             shown because a figure nobody re-checks drifts away from the thing it describes — the
-            whole argument of this project, applied here first
+            whole argument of this project, applied here first. The second row existed only after
+            this page was audited: the check ran one way, asking whether the ledger had missed
+            anything and never whether it claimed too much, so books that overstated by nearly a
+            whole HBAR reported a clean zero under a heading that said they matched.
           </p>
         </section>
       )}

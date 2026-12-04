@@ -171,6 +171,8 @@ export type CostReconciliation = {
   readonly bookedTinybar: bigint;
   /** Spend the books have not yet accounted for. */
   readonly unbookedTinybar: bigint;
+  /** Cost the books claim that the chain does not show. */
+  readonly overbookedTinybar: bigint;
   /** How many of the agent's transactions were summed. */
   readonly transactions: number;
   /** True when the page bound was hit, so `spentTinybar` is a floor. */
@@ -271,7 +273,24 @@ export async function reconcileCosts(
   }
 
   const booked = Object.values(books.costByAsset).reduce((a, b) => a + b, 0n);
+  /*
+   * The gap is reported in BOTH directions, which it was not.
+   *
+   * `unbooked` alone asks only whether the ledger has missed something. A
+   * ledger that claims MORE than the chain charged passed that test with a
+   * clean zero, and the page then printed "this ledger matches the chain"
+   * over books that did not. Fallow's whole argument is that a figure nobody
+   * re-checks drifts from the thing it describes; a check that can only
+   * detect drift in one direction is how it drifts unnoticed.
+   *
+   * It was overstating. The COST records on the topic were written before
+   * this reconciler learned to net out transfers into accounts we control,
+   * so roughly one HBAR of funding our own test buyer was recorded as money
+   * spent. Real movement, but not a cost — and it made the agent look worse
+   * than it is, which is the direction nobody audits.
+   */
   const unbooked = spent > booked ? spent - booked : 0n;
+  const overbooked = booked > spent ? booked - spent : 0n;
   return {
     spentTinybar: spent,
     setupTinybar: setup,
@@ -279,6 +298,7 @@ export async function reconcileCosts(
     setupTransactions: setupCounted,
     bookedTinybar: booked,
     unbookedTinybar: unbooked,
+    overbookedTinybar: overbooked,
     transactions: counted,
     truncated,
   };

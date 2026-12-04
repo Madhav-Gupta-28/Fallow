@@ -3,6 +3,7 @@ import { activeWatches, replayTopic } from "@fallow/agent";
 import { MAINNET_MIRROR, MirrorClient, networkFromChain } from "@fallow/mirror";
 import { rewardCap } from "@fallow/core";
 import { WatchBuy } from "./WatchBuy";
+import { Drift } from "./Drift";
 import { PayInjected } from "@/app/PayInjected";
 import { memo } from "@/lib/memo";
 
@@ -102,13 +103,7 @@ export default async function WatchPage() {
       <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>
         Nothing changed in your wallet. <span className="hl">Your income did.</span>
       </h1>
-
-      <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
-        A node fills up and starts paying less. A reward ages past the point it can be claimed. An
-        approval outlives the thing it was for. Nothing in your wallet changes when any of that
-        happens — so Fallow reads your account every day and writes to you only when the answer
-        does.
-      </p>
+        <Drift />
 
       {worst && (
         <div className="sheet sheet-pad" style={{ marginTop: "1.8rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>

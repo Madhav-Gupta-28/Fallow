@@ -59,6 +59,7 @@ export type Reconciliation = {
   readonly bookedTinybar: string;
   /** Spend the chain has and the ledger does not. Zero is the goal, not the default. */
   readonly unbookedTinybar: string;
+  readonly overbookedTinybar: string;
   readonly transactions: number;
   /** True when the page bound was hit, so `spentTinybar` is a floor. */
   readonly truncated: boolean;
@@ -243,6 +244,7 @@ async function computeBooks(): Promise<BooksView> {
         callsToRecoverSetup: callsToRecover,
         bookedTinybar: r.bookedTinybar.toString(),
         unbookedTinybar: r.unbookedTinybar.toString(),
+        overbookedTinybar: r.overbookedTinybar.toString(),
         transactions: r.transactions,
         truncated: r.truncated,
       };
