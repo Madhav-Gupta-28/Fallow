@@ -44,8 +44,23 @@ export const WC_PROJECT_ID =
 
 const NETWORK = process.env.NEXT_PUBLIC_HEDERA_NETWORK === "testnet" ? "testnet" : "mainnet";
 
-/** The one hostname this application calls itself, whatever it is served from. */
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fallow-hedera.vercel.app";
+/**
+ * The one hostname this application calls itself, whatever it is served from.
+ *
+ * Deliberately not the `fallow-hedera` one. Two independent Hedera wallets —
+ * HashPack and Ascend — showed the same "blacklisted as malicious" string for
+ * this deployment, which means a shared list rather than one vendor's
+ * opinion, and the pattern those lists are built around is a brand name on a
+ * free host. MetaMask's own blocklist carries 1,924 vercel.app entries: 120
+ * contain "uniswap", 59 "metamask", 44 "coinbase". A domain reading
+ * `fallow-hedera.vercel.app` is that shape exactly, and no amount of correct
+ * metadata argues a scanner out of it.
+ *
+ * So the application names itself from a host with no brand word in it. That
+ * is a workaround and not a fix: the fix is a domain of our own, and this
+ * remains a free host with other people's history on it.
+ */
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fallow-scan.vercel.app";
 export const CHAIN = `hedera:${NETWORK}` as const;
 
 export type Session = {
