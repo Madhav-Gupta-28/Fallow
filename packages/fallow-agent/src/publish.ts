@@ -194,12 +194,19 @@ export async function reconcileCosts(
   agentAccount: string,
   books: Books,
   maxPages = 10,
+  /**
+   * Accounts that are ours. Money moved to one of these has not been spent,
+   * it has been moved, exactly as a payment FROM one of them is not revenue.
+   * Defaults to empty, which only ever overstates cost.
+   */
+  selfAccounts: ReadonlySet<string> = new Set(),
 ): Promise<CostReconciliation> {
   const { items, truncated } = await mirror.paginate<{
     charged_tx_fee?: number | string;
     transaction_id?: string;
     nonce?: number;
     name?: string;
+    transfers?: { account?: string; amount?: number | string }[];
   }>(`/transactions?account.id=${agentAccount}&limit=100&order=desc`, "transactions", maxPages);
 
   let spent = 0n;
@@ -208,23 +215,58 @@ export async function reconcileCosts(
   let counted = 0;
   let setupCounted = 0;
   for (const t of items) {
-    // Only transactions the agent PAID for. A transfer it merely received
-    // appears here too, and its fee was somebody else's. The payer is the
-    // prefix of the transaction id.
-    const payer = (t.transaction_id ?? "").split("-")[0];
-    if (payer !== agentAccount) continue;
-    // A child transaction's fee was paid by its parent, which this already
-    // counts, so counting it again would double-count.
+    // A child transaction is already reflected in its parent's transfer list,
+    // so counting it again would double-count.
     if (Number(t.nonce ?? 0) !== 0) continue;
-    if (t.charged_tx_fee === undefined || t.charged_tx_fee === null) continue;
-    const fee = tinybar(t.charged_tx_fee);
-    spent += fee;
+
+    /*
+     * What left the account, not what it was charged in fees.
+     *
+     * The first version summed `charged_tx_fee` over transactions whose
+     * transaction id named the agent as payer. That caught every fee and
+     * missed every purchase, because when this agent buys something over
+     * x402 the facilitator is the payer of record: the transaction id reads
+     * 0.0.10571514-… and the agent appears only as a debit in the transfer
+     * list. Fallow bought three readings from another agent on mainnet for
+     * 18,363,225 tinybar and its own books could not see a single one of
+     * them — the exact failure this project sells a product to catch.
+     *
+     * The agent's net movement in the transfer list is the honest figure. It
+     * is the fee when the agent paid a fee, the price when the agent bought
+     * something, and both together when it did both, with no double count.
+     * A positive net is money arriving; that is revenue and is reconciled
+     * separately, so only negatives are cost here.
+     */
+    let net = 0n;
+    let toOurselves = 0n;
+    for (const x of t.transfers ?? []) {
+      const acct = x.account ?? "";
+      if (acct === agentAccount) {
+        net += tinybar(x.amount ?? 0);
+        continue;
+      }
+      // Funding an account we control is not money spent, it is money moved,
+      // exactly as a payment from one of our accounts is not revenue. The
+      // agent sent 0.4 HBAR into its own test buyer and counting that as cost
+      // overstated setup by precisely that much. Network fees inside the same
+      // transaction are still cost, which is why this nets out only the part
+      // that landed with us.
+      if (acct !== agentAccount && selfAccounts.has(acct)) {
+        const amt = tinybar(x.amount ?? 0);
+        if (amt > 0n) toOurselves += amt;
+      }
+    }
+    if (net >= 0n) continue;
+
+    const out = -net - toOurselves > 0n ? -net - toOurselves : 0n;
+    if (out === 0n) continue;
+    spent += out;
     counted++;
     if (SETUP_TRANSACTION_TYPES.has(t.name ?? "")) {
-      setup += fee;
+      setup += out;
       setupCounted++;
     } else {
-      operating += fee;
+      operating += out;
     }
   }
 

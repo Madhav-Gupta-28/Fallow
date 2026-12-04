@@ -181,7 +181,7 @@ export async function readBooks(): Promise<BooksView> {
   let reconciliation: Reconciliation | null = null;
   if (AGENT) {
     try {
-      const r = await reconcileCosts(mc, AGENT, books);
+      const r = await reconcileCosts(mc, AGENT, books, 10, SELF);
       const revenue = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
 
       // Margin in whole-number multiples, to two decimals, computed in bigint
