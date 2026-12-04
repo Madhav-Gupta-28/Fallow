@@ -1,0 +1,157 @@
+/**
+ * Connecting a Hedera wallet, without the Hedera SDK.
+ *
+ * `@hashgraph/hedera-wallet-connect` would be the obvious dependency and it
+ * cannot be used here: 2.1.3, the newest, peer-pins `@hiero-ledger/sdk`
+ * 2.79.0 while `@x402/hedera` pins 2.90.1 exactly, and one install cannot
+ * satisfy both.
+ *
+ * It turns out not to be needed. HIP-820 defines
+ * `hedera_signAndExecuteTransaction` as taking a base64 `TransactionList`,
+ * which is precisely what `Transaction.toBytes()` already produces, and what
+ * `/api/fix/{id}` already returns. So the browser speaks the wallet protocol
+ * directly over a generic WalletConnect client and never loads a Hedera
+ * library at all.
+ *
+ * Everything here is imported dynamically, on the click that needs it. The
+ * WalletConnect client and the QR encoder together are far larger than the
+ * rest of this site, and a visitor who only wants to read what their account
+ * is losing should never pay to download them.
+ */
+
+export const WC_PROJECT_ID = process.env["NEXT_PUBLIC_WC_PROJECT_ID"] ?? "";
+
+const NETWORK = process.env["NEXT_PUBLIC_HEDERA_NETWORK"] === "testnet" ? "testnet" : "mainnet";
+export const CHAIN = `hedera:${NETWORK}` as const;
+
+export type Session = {
+  readonly topic: string;
+  /** Plain Hedera id, e.g. "0.0.12345" — the CAIP prefix is stripped. */
+  readonly accountId: string;
+};
+
+type SignClient = {
+  connect(a: unknown): Promise<{ uri?: string; approval: () => Promise<unknown> }>;
+  request(a: unknown): Promise<unknown>;
+  disconnect(a: unknown): Promise<unknown>;
+  session: { keys: string[]; get(t: string): unknown };
+};
+
+let client: SignClient | null = null;
+
+/** There is no wallet flow without a project id, and saying so beats failing later. */
+export class NoProjectId extends Error {
+  constructor() {
+    super("No WalletConnect project id is configured for this deployment.");
+    this.name = "NoProjectId";
+  }
+}
+
+async function getClient(): Promise<SignClient> {
+  if (client) return client;
+  if (!WC_PROJECT_ID) throw new NoProjectId();
+  const { default: SignClientCtor } = await import("@walletconnect/sign-client");
+  client = (await SignClientCtor.init({
+    projectId: WC_PROJECT_ID,
+    metadata: {
+      name: "Fallow",
+      description: "What your Hedera account is losing, and the transaction that fixes it.",
+      url: typeof window === "undefined" ? "https://fallow-hedera.vercel.app" : window.location.origin,
+      icons: ["https://fallow-hedera.vercel.app/icon.png"],
+    },
+  })) as unknown as SignClient;
+  return client;
+}
+
+/** A CAIP-10 account ("hedera:mainnet:0.0.5") reduced to the id Hedera uses. */
+const plainId = (caip: string) => caip.split(":").pop() ?? caip;
+
+/** An existing session, if the wallet is still paired from a previous visit. */
+export async function restore(): Promise<Session | null> {
+  if (!WC_PROJECT_ID) return null;
+  try {
+    const c = await getClient();
+    const topic = c.session.keys.at(-1);
+    if (!topic) return null;
+    const s = c.session.get(topic) as { namespaces?: Record<string, { accounts?: string[] }> };
+    const account = s?.namespaces?.["hedera"]?.accounts?.[0];
+    if (!account) return null;
+    return { topic, accountId: plainId(account) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Open a pairing and wait for the wallet to approve it.
+ *
+ * `onUri` is handed the pairing URI as soon as it exists, so the caller can
+ * show a QR code while this promise is still pending.
+ */
+export async function connect(onUri: (uri: string) => void): Promise<Session> {
+  const c = await getClient();
+  const { uri, approval } = await c.connect({
+    requiredNamespaces: {
+      hedera: {
+        methods: ["hedera_signAndExecuteTransaction"],
+        chains: [CHAIN],
+        events: ["accountsChanged"],
+      },
+    },
+  });
+  if (uri) onUri(uri);
+
+  const session = (await approval()) as {
+    topic: string;
+    namespaces?: Record<string, { accounts?: string[] }>;
+  };
+  const account = session.namespaces?.["hedera"]?.accounts?.[0];
+  if (!account) throw new Error("The wallet approved the session but returned no Hedera account.");
+  return { topic: session.topic, accountId: plainId(account) };
+}
+
+export async function disconnect(session: Session): Promise<void> {
+  try {
+    const c = await getClient();
+    await c.disconnect({
+      topic: session.topic,
+      reason: { code: 6000, message: "User disconnected" },
+    });
+  } catch {
+    // A session the relay has already dropped cannot be dropped again, and
+    // failing to close something that is already closed is not worth an error.
+  }
+  client = null;
+}
+
+export type Signed = { readonly transactionId?: string; readonly raw: unknown };
+
+/**
+ * Hand the unsigned bytes to the wallet. The wallet signs and submits.
+ *
+ * This server never sees a signature and never holds a key: what comes back
+ * is a receipt of something the wallet did, not something Fallow did.
+ */
+export async function signAndExecute(session: Session, transactionList: string): Promise<Signed> {
+  const c = await getClient();
+  const raw = await c.request({
+    topic: session.topic,
+    chainId: CHAIN,
+    request: {
+      method: "hedera_signAndExecuteTransaction",
+      params: {
+        signerAccountId: `${CHAIN}:${session.accountId}`,
+        transactionList,
+      },
+    },
+  });
+  const r = raw as { transactionId?: string; response?: { transactionId?: string } };
+  const transactionId = r?.transactionId ?? r?.response?.transactionId;
+  return transactionId ? { transactionId, raw } : { raw };
+}
+
+/** Encode the pairing URI as a data-URL QR code, loaded only when shown. */
+export async function qrDataUrl(uri: string): Promise<string> {
+  const QR = await import("qrcode");
+  return QR.toDataURL(uri, { margin: 1, width: 420, errorCorrectionLevel: "M" });
+}

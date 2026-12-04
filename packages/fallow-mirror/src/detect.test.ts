@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectWith } from "./detect.ts";
+import { detectWith, type Probe } from "./detect.ts";
 import { BadId, HEDERA_ENTITY_ID_REGEX, EVM_ADDRESS_REGEX, NotScannable } from "./types.ts";
 import { fixtureNames, fixtureProbe, loadFixture, loadNetwork } from "./fixtures.ts";
 
@@ -61,12 +61,38 @@ test("a fungible token and an NFT collection are separated by the type field", a
   assert.equal((await detectWith(fixtureProbe(kiddos), kiddos.id)).kind, "nft");
 });
 
-test("the request budget is one probe for a contract and four for an account", async () => {
+test("the budget is four probes for anything, spent in one round trip", async () => {
+  // This used to be one probe for a contract and four for an account, because
+  // the questions were asked in order and the first answer stopped the rest.
+  // They are now asked together, so a contract costs four requests instead of
+  // one and every kind costs a single round trip rather than up to four.
+  //
+  // That is a deliberate trade and this test is here to make anyone who
+  // reverses it say so out loud: against a free, unmetered endpoint, latency
+  // the visitor feels is worth more than requests nobody is billed for.
   const contract = loadFixture("contract-saucerswap-pool");
   const account = loadFixture("account-dead-node-2");
 
-  assert.equal((await detectWith(fixtureProbe(contract), contract.id)).probes, 1);
+  assert.equal((await detectWith(fixtureProbe(contract), contract.id)).probes, 4);
   assert.equal((await detectWith(fixtureProbe(account), account.id)).probes, 4);
+});
+
+test("a probe that genuinely fails refuses the scan rather than misclassifying", async () => {
+  // Asking all four at once makes a tempting mistake available: swallow every
+  // rejection and treat "no answer" as "not that kind". Then a mirror node
+  // having a bad minute on /contracts would silently reclassify every
+  // contract as an account and scan it with the wrong finding set. The
+  // failure must propagate instead.
+  const account = loadFixture("account-dead-node-2");
+  const flaky: Probe = async (path) => {
+    if (path.startsWith("/contracts/")) throw new Error("503 Service Unavailable");
+    return fixtureProbe(account)(path);
+  };
+  await assert.rejects(
+    () => detectWith(flaky, account.id),
+    /503/,
+    "a failed contract probe must not be read as 'this is not a contract'",
+  );
 });
 
 test("garbage is rejected before any request is made", async () => {

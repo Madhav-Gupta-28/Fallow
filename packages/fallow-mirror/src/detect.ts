@@ -15,40 +15,57 @@ export type Detection = { readonly kind: Kind; readonly id: string; readonly pro
 /**
  * Work out what a Hedera id is.
  *
- * The order is fixed and load-bearing. A contract answers BOTH /contracts and
- * /accounts, so /accounts must be probed last; probing it first classifies
- * every contract as an account and scans it with the wrong finding set.
- * Measured against five real mainnet ids — see ARCHITECTURE.md section 3.7.
+ * **Precedence is load-bearing; sequence is not.** A contract answers BOTH
+ * /contracts and /accounts, so a contract must win over an account or every
+ * contract is scanned with the wrong finding set. Measured against five real
+ * mainnet ids — see ARCHITECTURE.md section 3.7.
  *
- * Costs one probe for a contract and four for an account, so the common case
- * is not the cheapest case. That is accepted: a wrong classification is worse
- * than three extra requests against a free endpoint.
+ * The first version enforced that by asking in order and stopping at the
+ * first answer, which cost four sequential round trips for an account — the
+ * commonest case. Warm, the mirror node answers in about 50ms and nobody
+ * notices; cold, a single probe was measured at 4.3 seconds, and four of
+ * those in a row is the lag a first visitor actually experiences.
+ *
+ * All four questions are now asked at once and the same precedence is applied
+ * to the answers, so the classification is identical and the cost is one
+ * round trip instead of four. It trades requests for latency: an account
+ * still costs four, and a contract now costs four rather than one. Against a
+ * free, unmetered endpoint that is the right way round.
+ *
+ * `probes` therefore counts requests sent, not questions needed.
  */
 export async function detectWith(probe: Probe, rawId: string): Promise<Detection> {
   const id = rawId.trim();
   if (!HEDERA_ENTITY_ID_REGEX.test(id)) throw new BadId(id);
 
-  let probes = 0;
-  const hit = async (path: string) => {
-    probes++;
-    return probe(path);
-  };
+  // A 404 is an answer, so a probe resolves to null rather than rejecting.
+  // A genuine failure — a timeout, a 500 — must still propagate, otherwise a
+  // mirror node having a bad minute would read as "this id is not a contract"
+  // and an account would be misclassified rather than the scan refused. So
+  // these are awaited together with Promise.all, which rejects on the first
+  // real error, and not with allSettled, which would swallow it.
+  const [contract, token, topic, account] = await Promise.all([
+    probe(`/contracts/${id}`),
+    probe(`/tokens/${id}`),
+    probe(`/topics/${id}`),
+    probe(`/accounts/${id}`),
+  ]);
+  const probes = 4;
 
   // 1. Contract first, because a contract is also an account.
-  if (await hit(`/contracts/${id}`)) return { kind: "contract", id, probes };
+  if (contract) return { kind: "contract", id, probes };
 
   // 2. Token, and the `type` field separates a collection from a fungible token.
-  const token = await hit(`/tokens/${id}`);
   if (token) {
     const kind: Kind = token["type"] === "NON_FUNGIBLE_UNIQUE" ? "nft" : "token";
     return { kind, id, probes };
   }
 
   // 3. Topic.
-  if (await hit(`/topics/${id}`)) return { kind: "topic", id, probes };
+  if (topic) return { kind: "topic", id, probes };
 
   // 4. Account last.
-  if (await hit(`/accounts/${id}`)) return { kind: "account", id, probes };
+  if (account) return { kind: "account", id, probes };
 
   // Schedule ids and file ids share the 0.0.N shape and reach here.
   throw new NotScannable(id);

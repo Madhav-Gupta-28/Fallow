@@ -62,6 +62,18 @@ async function network(mc: MirrorClient) {
 export async function runScan(rawId: string): Promise<ScanResult> {
   const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
 
+  // What the id is, and what the network looks like, are independent
+  // questions, so they are asked at the same time rather than one after the
+  // other. The network read is usually already cached and free; when it is
+  // not, this hides it entirely behind detection.
+  //
+  // The rejection is parked with a no-op catch and re-awaited below. Without
+  // that, a network read that fails before `detect` finishes is an unhandled
+  // rejection, which in Node is fatal — the process exits and the visitor
+  // gets no page at all rather than a 502 explaining itself.
+  const netPromise = network(mc);
+  netPromise.catch(() => {});
+
   let det;
   try {
     det = await detect(mc, rawId);
@@ -82,7 +94,7 @@ export async function runScan(rawId: string): Promise<ScanResult> {
   }
 
   try {
-    const net = await network(mc);
+    const net = await netPromise;
     const { snapshot, meta } = await snapshotFromChain(mc, det, { network: net });
     return { blueprint: buildBlueprint(snapshot), meta, requests: mc.requestCount };
   } catch (err) {
