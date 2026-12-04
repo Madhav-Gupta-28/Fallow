@@ -1,0 +1,112 @@
+import { activeWatches, observe, replayTopic, runPass } from "@fallow/agent";
+import { MAINNET_MIRROR, MirrorClient, networkFromChain } from "@fallow/mirror";
+import { runScan } from "@/lib/scan";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * The daily pass, run by the platform rather than by somebody's laptop.
+ *
+ * Fallow sells a watch: pay once and the account is checked every day, and
+ * you are told when what it earns changes. A promise like that is only worth
+ * what the schedule behind it is worth, and until now the schedule was a
+ * script somebody ran by hand. A laptop that is closed is a watch that did
+ * not happen, and the buyer would have no way of knowing.
+ *
+ * Nothing here needs a machine of ours to stay awake. Vercel's scheduler
+ * calls this once a day; the state it works from is the HCS topic, which is
+ * the same state a new deployment would read, so the pass is not holding
+ * anything in memory between runs and cannot drift from what the chain says.
+ *
+ * Note what this does NOT do. It does not need to track who paid or how many
+ * scans were sold — those are transfers into the agent's account, which
+ * Hedera's mirror node has recorded permanently and for free, and /books
+ * reconciles from there on every read. A seller that keeps its own private
+ * tally of its revenue is asking to be believed; one that points at the chain
+ * is not.
+ */
+
+const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
+const MIRROR = process.env["FALLOW_MIRROR"] ?? MAINNET_MIRROR;
+const SECRET = process.env["CRON_SECRET"] ?? "";
+
+const json = (body: unknown, status: number) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store" } });
+
+export async function GET(req: Request) {
+  /*
+   * Vercel sends `Authorization: Bearer $CRON_SECRET` on a scheduled call.
+   * Without a secret configured the route refuses rather than running open:
+   * this walks the mirror node on every hit, so an unprotected version is a
+   * free amplifier pointed at somebody else's public endpoint.
+   */
+  if (!SECRET) {
+    return json({ error: "no-cron-secret", message: "CRON_SECRET is not set, so this route will not run" }, 503);
+  }
+  if (req.headers.get("authorization") !== `Bearer ${SECRET}`) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  if (!TOPIC) {
+    return json({ error: "no-topic", message: "FALLOW_TOPIC_ID is not set" }, 503);
+  }
+
+  const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
+  const now = Math.floor(Date.now() / 1000);
+
+  const [replay, net] = await Promise.all([replayTopic(mc, TOPIC), networkFromChain(mc)]);
+  const live = activeWatches(replay.records, now);
+
+  if (live.size === 0) {
+    return json({
+      ranAt: new Date().toISOString(),
+      watching: 0,
+      note: "no watch is currently paid for, so there was nothing to check",
+    }, 200);
+  }
+
+  // The highest rate any node publishes, for the comparison in `observe`.
+  const best = Math.max(...net.nodes.map((n) => Number(n.reward_rate_start ?? 0)), 0);
+
+  const observations = [];
+  const failed: string[] = [];
+  for (const target of live.keys()) {
+    try {
+      const [{ blueprint }, acct] = await Promise.all([
+        runScan(target),
+        mc.get<{ staked_node_id?: number | null }>(`/accounts/${target}?limit=1`),
+      ]);
+      const node = acct?.staked_node_id ?? null;
+      const rate = node === null
+        ? null
+        : Number(net.nodes.find((n) => Number(n.node_id) === node)?.reward_rate_start ?? 0);
+      observations.push(observe(blueprint, { node, rate: rate ?? best }));
+    } catch {
+      // One unreadable account must not cost the other watchers their pass.
+      failed.push(target);
+    }
+  }
+
+  const previous = new Map(); // first pass each run; the topic holds the history
+  const pass = runPass(observations, previous);
+
+  /*
+   * The result is reported, not published.
+   *
+   * Writing a BATCH record to the topic needs the agent's key, and this
+   * deployment deliberately does not hold one — the same reason /api/receipts
+   * says what is owed rather than paying it. So the pass is computed and its
+   * Merkle root returned, and whoever holds the key can publish that root.
+   * Saying so is better than a route that silently does half a job.
+   */
+  return json({
+    ranAt: new Date().toISOString(),
+    watching: live.size,
+    observed: pass.observations.length,
+    unreadable: failed,
+    alerts: pass.alerts,
+    root: pass.root,
+    published: false,
+    note: "the pass ran and its Merkle root is above; publishing it to the topic needs the agent key, which this deployment does not hold",
+  }, 200);
+}
