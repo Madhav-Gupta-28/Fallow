@@ -111,9 +111,11 @@ export default async function BooksPage() {
           </div>
 
           <p className="why" style={{ marginTop: "1.2rem" }}>
-            <b>Not the 33× the unit costs imply.</b> 33× is one call&apos;s revenue against the
-            single message recording it. This is all revenue against <em>every</em> operating
-            transaction actually paid for — lower, and the one anybody can recompute.
+            <b>Not the 53.8× the unit costs imply.</b> 53.8× is one call&apos;s revenue against
+            the single message recording it. This is all revenue against <em>every</em> operating
+            transaction actually paid for — lower, and the one anybody can recompute. The figure
+            here said 33× until today, which was that same division done with the median fee
+            across <em>every</em> submitter on the topic rather than with what Fallow is charged.
           </p>
         </section>
       )}
