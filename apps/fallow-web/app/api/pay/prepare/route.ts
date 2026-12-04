@@ -32,7 +32,7 @@ const json = (b: unknown, status = 200) =>
 const ID = /^\d{1,10}\.\d{1,10}\.\d{1,10}$/;
 
 export async function POST(req: Request) {
-  let body: { id?: string; buyer?: string };
+  let body: { id?: string; buyer?: string; mode?: string };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -88,13 +88,38 @@ export async function POST(req: Request) {
     );
   }
 
+  /*
+   * Who pays the Hedera fee decides which wallet method can be used, and
+   * therefore who can buy this.
+   *
+   * An agent paying over x402 lets the facilitator pay the fee and submit, so
+   * the transaction id names the facilitator and the buyer's signature is
+   * partial. A browser wallet cannot produce that: HIP-820's
+   * `hedera_signTransaction` takes a single TransactionBody and hands back
+   * only a SignatureMap, which is no use for the thirty node variants a
+   * facilitator-submitted payment carries.
+   *
+   * What a browser wallet can do is `hedera_signAndExecuteTransaction` — sign
+   * and submit in one step — and that works if the buyer is the payer of
+   * record. The payment then lands as an ordinary HBAR credit.
+   *
+   * Which is all Fallow ever needed. Its revenue is reconciled from the
+   * mirror node rather than from a settlement callback, so a transfer a
+   * wallet submitted and a transfer a facilitator settled are the same thing
+   * in the books: a credit with an identifiable payer. Agents keep x402;
+   * people get their wallet. Neither is a lesser path.
+   */
+  const walletMode = String(body.mode ?? "") === "wallet";
+  const payerOfRecord = walletMode ? buyer : feePayer;
+
   const amount = Hbar.fromTinybars(Number(accept.amount));
   const tx = new TransferTransaction()
     .addHbarTransfer(AccountId.fromString(buyer), amount.negated())
     .addHbarTransfer(AccountId.fromString(String(accept.payTo)), amount)
-    .setTransactionId(TransactionId.generate(AccountId.fromString(feePayer)))
+    .setTransactionId(TransactionId.generate(AccountId.fromString(payerOfRecord)))
     .setNodeAccountIds(nodes)
     .setMaxTransactionFee(new Hbar(1))
+    .setTransactionMemo(walletMode ? `fallow:scan:${id}` : "")
     .freeze();
 
   return json({
@@ -110,7 +135,8 @@ export async function POST(req: Request) {
       amountHbar: amount.toString(),
       payTo: String(accept.payTo),
       buyer,
-      feePaidBy: feePayer,
+      feePaidBy: payerOfRecord,
+      mode: walletMode ? "wallet" : "x402",
       nodes: nodes.length,
       signed: false,
     },

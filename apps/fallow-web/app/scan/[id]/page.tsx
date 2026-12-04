@@ -3,6 +3,7 @@ import type { Blueprint, Evidence, Finding } from "@fallow/core";
 import type { ReadMeta } from "@fallow/mirror";
 import { runScan, ScanFailed } from "@/lib/scan";
 import { FixAction } from "./FixAction";
+import { PayAndScan } from "./PayAndScan";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,8 @@ function Report({
           bonding period and no slashing on Hedera.
         </div>
       )}
+
+      <PayAndScan id={bp.id} />
 
       <Provenance bp={bp} meta={meta} requests={requests} asked={asked} />
     </main>

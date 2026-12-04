@@ -374,3 +374,9 @@ button.linkish {
 .sk-fig { height: 3.6rem; width: min(16rem, 70%); margin: 0.2rem 0 0.9rem; }
 @keyframes sk { 0% { background-position: 100% 50% } 100% { background-position: 0 50% } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none } }
+
+.paybox {
+  margin-block: 1.5rem; padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line); border-left: 2px solid var(--accent);
+  border-radius: var(--r-lg); background: var(--bg-raise);
+}
