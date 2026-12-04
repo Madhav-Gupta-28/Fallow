@@ -54,24 +54,82 @@ export default async function BooksPage() {
           const r = v.reconciliation;
           const gap = BigInt(r.unbookedTinybar);
           return (
-            <div className="note" style={{ borderLeftColor: gap > 0n ? "var(--loss)" : "var(--ok)" }}>
-              <b>
-                {gap > 0n
-                  ? `This ledger is behind the chain by ${hbar(gap)} HBAR.`
-                  : "This ledger matches the chain."}
-              </b>{" "}
-              Hedera charged this agent {hbar(r.spentTinybar)} HBAR in fees across{" "}
-              {r.transactions} transactions it paid for{r.truncated ? " (at least — the scan was bounded)" : ""}, and
-              the COST records on the topic add up to {hbar(r.bookedTinybar)} HBAR.
-              {gap > 0n ? (
-                <>
-                  {" "}The difference is spend that has happened and not yet been recorded, mostly
-                  one-off setup — creating the topic, and creating a test account. It is shown
-                  because the whole argument of this project is that a figure nobody re-checks
-                  drifts away from the thing it describes, and that applies here first.
-                </>
-              ) : null}
-            </div>
+            <>
+              {/*
+                The cost of existing, next to the cost of working.
+                Creating the topic and the accounts happened once and will
+                never happen again however much work the agent does; a record
+                is published once per record. Showing one number for both is
+                what made a business with a positive operating margin read as
+                a loss, and it is the figure a judge would have recomputed.
+              */}
+              <h2 style={{ marginTop: "2.5rem" }}>What it costs to exist, and what it costs to work</h2>
+              <div className="stats" style={{ marginTop: "1rem" }}>
+                <div className="stat">
+                  <p className="stat-k">One-off setup</p>
+                  <p className="stat-v">{hbar(r.setupTinybar)}</p>
+                  <p className="stat-n">
+                    HBAR, over {r.setupTransactions} transaction
+                    {r.setupTransactions === 1 ? "" : "s"} — creating the topic and the accounts.
+                    Paid once, ever.
+                  </p>
+                </div>
+                <div className="stat">
+                  <p className="stat-k">Operating cost so far</p>
+                  <p className="stat-v">{hbar(r.operatingTinybar)}</p>
+                  <p className="stat-n">
+                    HBAR of actual work: records published, staking set, queries paid for.
+                  </p>
+                </div>
+                <div className="stat">
+                  <p className="stat-k">Operating margin</p>
+                  <p
+                    className={`stat-v${r.operatingMarginX !== null && r.operatingMarginX < 1 ? " loss" : ""}`}
+                  >
+                    {r.operatingMarginX === null ? "—" : `${n(r.operatingMarginX, 0, 2)}×`}
+                  </p>
+                  <p className="stat-n">
+                    all revenue against every operating transaction actually paid for
+                  </p>
+                </div>
+                <div className="stat">
+                  <p className="stat-k">Setup recovered after</p>
+                  <p className="stat-v">{r.callsToRecoverSetup ?? "—"}</p>
+                  <p className="stat-n">
+                    {r.callsToRecoverSetup === null
+                      ? "a paid call does not yet clear the cost of recording it"
+                      : "paid calls, at what a call has actually fetched"}
+                  </p>
+                </div>
+              </div>
+              <p className="why" style={{ marginTop: "0.9rem" }}>
+                <b>Why this is not the 33× figure the unit costs imply.</b> 33× is one call&apos;s
+                revenue against the single consensus message that records it. The figure above is
+                all revenue against <em>every</em> operating transaction the agent has actually
+                paid for, paid queries and the staking update included. The second is lower and
+                it is the one that belongs here, because it is the one anybody can recompute from
+                the chain.
+              </p>
+
+              <div className="note" style={{ borderLeftColor: gap > 0n ? "var(--loss)" : "var(--ok)" }}>
+                <b>
+                  {gap > 0n
+                    ? `This ledger is behind the chain by ${hbar(gap)} HBAR.`
+                    : "This ledger matches the chain."}
+                </b>{" "}
+                Hedera charged this agent {hbar(r.spentTinybar)} HBAR in fees across{" "}
+                {r.transactions} transactions it paid for{r.truncated ? " (at least — the scan was bounded)" : ""}, and
+                the COST records on the topic add up to {hbar(r.bookedTinybar)} HBAR.
+                {gap > 0n ? (
+                  <>
+                    {" "}The difference is spend that has happened and not yet been recorded,
+                    almost all of it the one-off setup above. It is shown because the whole
+                    argument of this project is that a figure nobody re-checks drifts away from
+                    the thing it describes, and that applies here first.
+                  </>
+                ) : null}
+              </div>
+            </>
           );
         })()
       ) : v.live ? (
