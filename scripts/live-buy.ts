@@ -2,7 +2,7 @@
 import { buildBuyer } from "@fallow/x402/client";
 import { decodePaymentRequiredHeader, encodePaymentSignatureHeader } from "@x402/core/http";
 
-const url = "https://fallow-scan.vercel.app/api/v1/scan/0.0.8428337";
+const url = "https://fallow-hedera.vercel.app/api/v1/scan/0.0.8428337";
 const first = await fetch(url);
 console.log(`  unpaid request      HTTP ${first.status}`);
 if (first.status !== 402) throw new Error("expected a 402 quote");

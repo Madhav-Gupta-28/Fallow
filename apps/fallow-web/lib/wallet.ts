@@ -60,7 +60,7 @@ const NETWORK = process.env.NEXT_PUBLIC_HEDERA_NETWORK === "testnet" ? "testnet"
  * is a workaround and not a fix: the fix is a domain of our own, and this
  * remains a free host with other people's history on it.
  */
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fallow-scan.vercel.app";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fallow-hedera.vercel.app";
 export const CHAIN = `hedera:${NETWORK}` as const;
 
 export type Session = {

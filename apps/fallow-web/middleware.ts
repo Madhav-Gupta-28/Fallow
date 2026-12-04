@@ -4,18 +4,24 @@ import { NextResponse, type NextRequest } from "next/server";
  * Send every visitor to the one hostname this application admits to.
  *
  * Two independent Hedera wallets call this deployment a malicious dApp, and
- * the cause is the hostname rather than anything on the page: a brand word on
- * free hosting is the exact pattern those blocklists are built around.
- * MetaMask's own list carries 120 vercel.app hosts containing "uniswap" and
- * 59 containing "metamask".
+ * the cause is not the name. Both read Blockaid, and asking Blockaid directly
+ * through MetaMask's dApp-scanning endpoint returns DRAINER / CRITICAL for
+ * every `*.vercel.app` host tried — this one, each alias of it, a competitor's
+ * deployment, Vercel's own `ai-sdk.vercel.app`, and a random subdomain
+ * invented for the test that has never existed. The bare `vercel.app` apex
+ * comes back clean, so the block is a wildcard over the subdomains rather
+ * than a judgement about any of them. No rename reaches it; only a hostname
+ * outside `*.vercel.app` does, or a false-positive review at report.blockaid.io.
  *
- * Renaming was not enough on its own, and the reason is worth writing down.
- * WalletConnect keeps its pairings in IndexedDB, which is scoped to the
- * ORIGIN. A visitor still on the old host reuses a pairing created before the
- * rename, and the wallet shows the metadata recorded at pairing time — so the
- * old name kept appearing in the dialog however correct the new code was.
- * A different hostname is a different origin with no stale pairings, and the
- * only reliable way to be on it is to not be reachable anywhere else.
+ * So what this constant decides is only which name Fallow is seen under, and
+ * `fallow-hedera` says what the thing is for where `fallow-scan` reads like a
+ * utility. It still has to be the ONLY reachable name, for a reason that cost
+ * a deployment to learn: WalletConnect keeps its pairings in IndexedDB, which
+ * is scoped to the ORIGIN. A visitor still on the old host reuses a pairing
+ * made before the change, and the wallet shows the metadata recorded at
+ * pairing time — so the old name kept appearing in the dialog however correct
+ * the new code was. A different hostname is a different origin with no stale
+ * pairings, and the only way to be on it is to be reachable nowhere else.
  *
  * `308` rather than `307`: the move is permanent, it should be cached, and
  * the method must be preserved so a POST to an API route is not quietly
@@ -24,12 +30,13 @@ import { NextResponse, type NextRequest } from "next/server";
  * Deliberately not a redirect to a domain we do not own yet. When Fallow has
  * one, this constant changes and nothing else does.
  */
-const CANONICAL = "fallow-scan.vercel.app";
+const CANONICAL = "fallow-hedera.vercel.app";
 
 /** Hosts that must never be the origin a wallet records. */
 const RENAMED = new Set([
-  "fallow-hedera.vercel.app",
+  "fallow-scan.vercel.app",
   "fallow-bice.vercel.app",
+  "fallow-idle.vercel.app",
   "fallow-madhavgupta28s-projects.vercel.app",
 ]);
 

@@ -1980,7 +1980,7 @@ DeFi-agent track as well at no extra cost.
 | **1** | `fallow-core`: the account finding set, `Finding` types, pricing, the control-group test | **done** — `0.0.8428337` yields `dead-node-zero`, costed at 311,366 HBAR/yr, from a fixture |
 | **1** | `fallow-tx`: `RemedySpec` to unsigned bytes, plus the one-field invariant | **done** — decoded remedy asserted; 47 tests across three packages |
 | **2** | `fallow-web`: one input, the example id, the cards with their evidence. **No wallet** | **done** — every input kind resolves live; 86 tests pass |
-| **2** | Deploy. Live URL. | **done** — https://fallow-scan.vercel.app answers |
+| **2** | Deploy. Live URL. | **done** — https://fallow-hedera.vercel.app answers |
 | **3** | The agent account (ECDSA, staked), the topic, `FINDING` publishing, topic replay | **record format, replay and books done and tested offline**; the account and topic need a funded key |
 | **3** | `fallow-api` + x402 `exact`, HBAR `0.0.0`, price $0.01 | **pricing done and asserted against the installed package**; the paid route needs a facilitator and a funded key |
 | **4** | The receipt watcher; a real end-to-end fix on **testnet** with a `RECEIPT` | `finding_seq` ordering asserted on-chain |

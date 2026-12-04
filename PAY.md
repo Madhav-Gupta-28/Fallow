@@ -3,7 +3,7 @@
 Fallow sells one thing: what a Hedera id is losing, in dollars a year, with the mirror-node
 field behind every figure and the unsigned transaction that fixes it.
 
-**Try it free first** — <https://fallow-scan.vercel.app/scan/0.0.8428337>. The paid endpoint
+**Try it free first** — <https://fallow-hedera.vercel.app/scan/0.0.8428337>. The paid endpoint
 returns the same thing as JSON, for an agent rather than a person.
 
 ## In 60 seconds
@@ -11,7 +11,7 @@ returns the same thing as JSON, for an agent rather than a person.
 ```bash
 mkdir fallow-pay && cd fallow-pay && npm init -y
 npm i @x402/core@2.33.0 @x402/hedera@2.33.0 @hiero-ledger/sdk@2.90.1
-curl -O https://fallow-scan.vercel.app/pay.mjs
+curl -O https://fallow-hedera.vercel.app/pay.mjs
 
 HEDERA_ACCOUNT=0.0.yourAccount \
 HEDERA_KEY=0xyourPrivateKey \
@@ -70,7 +70,7 @@ holds a key of yours and never submits anything on your behalf.
 
 ## Your payment shows up in Fallow's own books
 
-<https://fallow-scan.vercel.app/books>
+<https://fallow-hedera.vercel.app/books>
 
 Fallow publishes its own revenue and costs to a Hedera Consensus Service topic
 ([`0.0.10975851`](https://hashscan.io/mainnet/topic/0.0.10975851)) and the books are a
