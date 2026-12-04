@@ -41,13 +41,23 @@ console.log(`ceiling    ${ceiling} (smallest units) for one completion`);
 console.log();
 
 const client = buildBuyer({ accountId, privateKey, network });
+// Stock spendControls permit only "default assets", which on Hedera means
+// USDC. Paying in HBAR means switching off the control that refuses it.
+client.setSpendControls(false);
 
 try {
   const bought = await buyCompletion({
     client,
-    seller: { url, model, maxAmount: ceiling },
+    seller: {
+      url, model, maxAmount: ceiling,
+      // Rhizo selects its network from a header; say which one rather than
+      // taking whatever it defaults to.
+      headers: { "x-network": network === "hedera:mainnet" ? "mainnet" : "testnet" },
+    },
     system: EXPLAIN_SYSTEM,
     user: EVIDENCE.join("\n"),
+    // This agent holds HBAR and no mainnet USDC. Say so.
+    preferAsset: process.env["FALLOW_INFERENCE_ASSET"] ?? "0.0.0",
   });
 
   console.log(`paid       ${bought.amount} of ${bought.asset} to ${bought.payTo} on ${bought.network}`);

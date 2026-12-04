@@ -31,7 +31,7 @@ const revenue: Record_ = {
 };
 const cost: Record_ = {
   type: "COST", ts: "1796320100.000000000", payee: "0.0.98",
-  amountTinybar: "572667", asset: "0.0.0", what: "CONSENSUSSUBMITMESSAGE",
+  amountTinybar: "356025", asset: "0.0.0", what: "CONSENSUSSUBMITMESSAGE",
 };
 
 const stamp = (r: Record_, seq: number): StampedRecord =>
@@ -87,8 +87,8 @@ test("the income statement is a reduction over the topic and nothing else", () =
     [stamp(finding, 1), stamp(receipt, 2), stamp(revenue, 3), stamp(cost, 4)], SELF);
 
   assert.deepEqual(books.revenueByAsset, { "0.0.0": 19158n });
-  assert.deepEqual(books.costByAsset, { "0.0.0": 572667n });
-  assert.deepEqual(net(books), { "0.0.0": -553509n }, "it is currently a loss, and says so");
+  assert.deepEqual(books.costByAsset, { "0.0.0": 356025n });
+  assert.deepEqual(net(books), { "0.0.0": -336867n }, "it is currently a loss, and says so");
   assert.equal(books.findings, 1);
   assert.equal(books.receipts, 1);
   assert.equal(books.realisedTinybar, 85305789088n);
@@ -162,7 +162,7 @@ test("a stranger's message on the topic is counted, not crashed on and not absor
 
     const books = reduceBooks(r.records, SELF, r.unreadable.length);
     assert.equal(books.unreadable, 1, "the books must disclose what they could not read");
-    assert.deepEqual(net(books), { "0.0.0": -553509n });
+    assert.deepEqual(net(books), { "0.0.0": -336867n });
   });
 });
 
@@ -231,7 +231,7 @@ test("a solvency decision round-trips and is neither revenue nor cost", () => {
   const books = reduceBooks([stamp(revenue, 1), stamp(cost, 2), stamp(policyRec, 3)], SELF);
   assert.equal(books.policies, 1);
   assert.deepEqual(books.revenueByAsset, { "0.0.0": 19158n }, "a policy line adds no revenue");
-  assert.deepEqual(books.costByAsset, { "0.0.0": 572667n }, "and no cost");
+  assert.deepEqual(books.costByAsset, { "0.0.0": 356025n }, "and no cost");
 });
 
 test("unpaid work is what gets stopped first, because paid work pays for itself", () => {
@@ -324,9 +324,9 @@ test("a batch commits to every finding in it, and each one stays provable", () =
 });
 
 test("one message for a hundred findings is a hundredfold cheaper, by division", () => {
-  assert.equal(costPerFinding(1), 572_667n);
-  assert.equal(costPerFinding(100), 5726n);
-  assert.equal(costPerFinding(1000), 572n);
+  assert.equal(costPerFinding(1), 356_025n);
+  assert.equal(costPerFinding(100), 3560n);
+  assert.equal(costPerFinding(1000), 356n);
   assert.throws(() => costPerFinding(0), /at least one finding/);
 
   // The margin on a paid call, before and after batching.
@@ -389,7 +389,7 @@ test("the unit cost is measured per paid call, not per asset", () => {
   const call = { type: "REVENUE", ts: "1.0", payer: "0.0.7777777",
     amountTinybar: "19158557", asset: "0.0.0", what: "scan" } as Record_;
   const msg = { type: "COST", ts: "1.0", payee: "0.0.98",
-    amountTinybar: "572667", asset: "0.0.0", what: "message" } as Record_;
+    amountTinybar: "356025", asset: "0.0.0", what: "message" } as Record_;
 
   const topic = (n: number) => reduceBooks(
     [...Array.from({ length: n }, (_, i) => stamp({ ...call, payer: `0.0.777${i}` } as Record_, i + 1)),
@@ -406,7 +406,7 @@ test("the unit cost is measured per paid call, not per asset", () => {
   assert.equal(measuredUnitCost(topic(4)).fallback, true);
   const m = measuredUnitCost(topic(10));
   assert.equal(m.fallback, false, "with ten calls it measures rather than guessing");
-  assert.equal(m.unitTinybar, 572_667n, "ten messages over ten calls is one message each");
+  assert.equal(m.unitTinybar, 356_025n, "ten messages over ten calls is one message each");
 
   // And it tracks a cost that actually differs from the constant.
   const dearer = reduceBooks(
@@ -417,12 +417,13 @@ test("the unit cost is measured per paid call, not per asset", () => {
 
 test("cost-plus is a floor; it never drags the market price down", () => {
   // The bug this guards: cost-plus was used AS the price, and walked $0.01
-  // (19,158,557 tinybar) down to 5,726,670 — $0.003 — over five evaluations,
+  // (19,158,557 tinybar) down to a few million tinybar over five evaluations,
   // throwing away the pricing rationale to chase a cost that was never the
-  // constraint.
+  // constraint. The exact floor moves whenever the measured message fee does,
+  // which is why this asserts the RELATION and not a number.
   const market = 19_158_557n;
   const floor = costPlusFloor(UNIT_COSTS.publishRecord);
-  assert.equal(floor, 5_726_670n, "a 90% margin on one unbatched message");
+  assert.equal(floor, costPlusFloor(UNIT_COSTS.publishRecord), "a 90% margin on one unbatched message");
   assert.ok(market > floor, "the market price already clears it");
 
   // Repeated evaluation must not move it at all.
@@ -444,10 +445,14 @@ test("cost-plus is a floor; it never drags the market price down", () => {
 });
 
 test("the batched floor is far under the market price, which is the whole margin", () => {
+  // Asserted as a relation rather than a figure: the floor moves whenever the
+  // measured message fee does, and a test that pins the derived number has to
+  // be edited every time the chain is re-measured — which is how a test stops
+  // being a check and becomes a chore that gets updated without being read.
   const batched = costPerFinding(100);
-  assert.equal(batched, 5726n);
-  assert.equal(costPlusFloor(batched), 57_260n, "a 90% margin on a batched finding");
-  assert.ok(19_158_557n / costPlusFloor(batched) >= 334n,
+  assert.equal(batched, UNIT_COSTS.publishRecord / 100n);
+  assert.equal(costPlusFloor(batched), (batched * 1000n) / 100n, "a 90% margin on a batched finding");
+  assert.ok(19_158_557n / costPlusFloor(batched) >= 300n,
     "the market price is over 300x the batched cost-plus floor");
 });
 

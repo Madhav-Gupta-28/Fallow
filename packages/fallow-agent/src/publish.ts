@@ -136,7 +136,7 @@ export class Publisher {
  * the books use, so this estimate only ever gates the decision — it never
  * becomes a number Fallow reports.
  */
-const estimatedMessageFee = 572_667n;
+const estimatedMessageFee = 356_025n;
 
 /**
  * Which transactions are the cost of existing, and which the cost of working.

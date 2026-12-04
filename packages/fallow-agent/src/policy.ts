@@ -12,10 +12,30 @@ import type { Books } from "./books.ts";
  * and that is what the stances below govern.
  */
 
-/** Mainnet medians, in tinybar, measured 2026-12-03 over nonce==0 transactions. */
+/**
+ * Mainnet medians, in tinybar, measured over nonce==0 transactions.
+ *
+ * `publishRecord` was 572,667, which is the median fee EVERY submitter on
+ * mainnet pays for a CONSENSUSSUBMITMESSAGE — a figure the verify harness
+ * still checks, and which still holds at 572,881 today. It was the wrong
+ * population for this constant. An HCS fee scales with the size of the
+ * message, and Fallow's records are one short line, so what Fallow actually
+ * pays is 356,025: the median of the fourteen messages this agent has paid
+ * for, spread 340,446 to 472,535 with the longer records at the top.
+ *
+ * The distinction matters because this number is used to decide whether the
+ * agent can afford to work. Charging it the network's median for somebody
+ * else's larger message overstated its cost of doing business by 1.61x — in
+ * the pessimistic direction, which is the safe way to be wrong and still
+ * wrong.
+ *
+ * It is a measurement, not a fact, and it will drift again. `measuredUnitCost`
+ * below exists to replace it from the agent's own books as soon as there are
+ * enough paid calls to divide by.
+ */
 export const UNIT_COSTS = {
-  /** CONSENSUSSUBMITMESSAGE: one record on the topic. */
-  publishRecord: 572_667n,
+  /** One record on the topic, as THIS agent is charged. Median of 14, 2026-12-04. */
+  publishRecord: 356_025n,
   /** CONSENSUSCREATETOPIC: once, at setup. */
   createTopic: 37_711_655n,
   /** CRYPTOUPDATEACCOUNT: staking its own treasury, and what a holder pays. */

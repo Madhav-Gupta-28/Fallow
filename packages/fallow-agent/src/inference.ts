@@ -28,6 +28,15 @@ export type InferenceSeller = {
   readonly model: string;
   /** Hard ceiling on one purchase, in the asset's own smallest unit. */
   readonly maxAmount: bigint;
+  /**
+   * Extra request headers the seller needs.
+   *
+   * Rhizo picks its network from a header rather than a path, so a buyer that
+   * can only send content-type is stuck on whichever network the seller
+   * defaults to. Which network a payment settles on is not a detail to leave
+   * to somebody else's default.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
 };
 
 export type Purchased = {
@@ -111,6 +120,8 @@ export async function buyCompletion(opts: {
   readonly user: string;
   readonly fetchImpl?: typeof fetch;
   readonly maxTokens?: number;
+  /** The asset id this agent intends to pay in — "0.0.0" is HBAR. */
+  readonly preferAsset?: string;
 }): Promise<Purchased> {
   const f = opts.fetchImpl ?? fetch;
   const body = JSON.stringify({
@@ -121,7 +132,7 @@ export async function buyCompletion(opts: {
       { role: "user", content: opts.user },
     ],
   });
-  const headers = { "content-type": "application/json" };
+  const headers = { "content-type": "application/json", ...(opts.seller.headers ?? {}) };
 
   const first = await f(opts.seller.url, { method: "POST", headers, body });
   if (first.status !== 402) {
@@ -134,9 +145,31 @@ export async function buyCompletion(opts: {
   const header = first.headers.get("payment-required") ?? first.headers.get("PAYMENT-REQUIRED");
   if (!header) throw new InferenceRefused("the 402 carried no PAYMENT-REQUIRED header");
 
-  const required = decodePaymentRequiredHeader(header);
-  const accept = required.accepts[0];
+  const quoted = decodePaymentRequiredHeader(header);
+
+  /*
+   * Choose the asset, rather than taking whichever the seller listed first.
+   *
+   * Rhizo quotes USDC before HBAR, and the x402 client builds its payment
+   * from the requirement it is handed — so the first attempt at this signed a
+   * USDC transfer from an account holding no mainnet USDC, and the seller
+   * answered 402 a second time with nothing to say about why.
+   *
+   * `prefer` names what this agent actually holds, and the requirement is
+   * narrowed to it before the client ever sees it. A buyer that cannot say
+   * which of its balances to spend is not managing a treasury.
+   */
+  const prefer = opts.preferAsset;
+  const accept = prefer
+    ? (quoted.accepts.find((a) => String(a.asset) === prefer) ?? quoted.accepts[0])
+    : quoted.accepts[0];
   if (!accept) throw new InferenceRefused("the 402 quoted no payment option");
+  if (prefer && String(accept.asset) !== prefer) {
+    throw new InferenceRefused(
+      `the seller does not take ${prefer}; it quoted ${quoted.accepts.map((a) => a.asset).join(", ")}`,
+    );
+  }
+  const required = { ...quoted, accepts: [accept] };
 
   const amount = BigInt(String(accept.amount ?? "0"));
   if (amount <= 0n) throw new InferenceRefused(`the quote was ${amount}, which is not a price`);
