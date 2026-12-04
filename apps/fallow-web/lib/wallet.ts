@@ -19,9 +19,30 @@
  * is losing should never pay to download them.
  */
 
-export const WC_PROJECT_ID = process.env["NEXT_PUBLIC_WC_PROJECT_ID"] ?? "";
+/**
+ * The WalletConnect project id, in the source on purpose.
+ *
+ * This is not a secret and cannot be made into one. Every `NEXT_PUBLIC_`
+ * value is inlined into the browser bundle — Vercel's own CLI warns that
+ * they "can be seen by anyone visiting your site" — so a project id reaches
+ * the public the moment the page loads, whatever it is stored in. Reown's
+ * protection for it is a domain allowlist on their dashboard, not secrecy,
+ * and that is the control to set.
+ *
+ * Keeping it here also removes a way for this to break quietly: a project id
+ * that lives only in deployment settings can be saved empty, and the page
+ * then renders a connect flow that cannot connect while every build looks
+ * fine. That happened — twice — before this constant existed.
+ *
+ * The environment still wins where it is set, so a fork can use its own
+ * without touching the code.
+ */
+const DEFAULT_WC_PROJECT_ID = "b6c75af80e2f9fdb9c0ea138d31913f5";
 
-const NETWORK = process.env["NEXT_PUBLIC_HEDERA_NETWORK"] === "testnet" ? "testnet" : "mainnet";
+export const WC_PROJECT_ID =
+  process.env.NEXT_PUBLIC_WC_PROJECT_ID || DEFAULT_WC_PROJECT_ID;
+
+const NETWORK = process.env.NEXT_PUBLIC_HEDERA_NETWORK === "testnet" ? "testnet" : "mainnet";
 export const CHAIN = `hedera:${NETWORK}` as const;
 
 export type Session = {
