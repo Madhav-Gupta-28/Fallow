@@ -30,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <span className="net">{NETWORK}</span>
             <nav>
               <a href="/scan/0.0.8428337">Example</a>
+              <a href="/watch">Watch</a>
               <a href="/books">Its own books</a>
               <a href="https://github.com/Madhav-Gupta-28/Fallow">Source</a>
             </nav>
