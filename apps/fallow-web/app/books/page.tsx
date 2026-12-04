@@ -31,18 +31,18 @@ export default async function BooksPage() {
   const metCount = s.qualifications.filter((q) => q.met).length;
 
   return (
-    <main>
+    <main className="wrap" style={{ paddingBlock: "2.25rem 1rem" }}>
       <div className="headline">
-        <p className="label">Fallow&apos;s own books, reduced from its topic</p>
+        <p className="k">Fallow&apos;s own books, reduced from its topic</p>
         {v.live ? (
-          <p className="figure">
+          <p className="fig">
             {s.netTinybar < 0n ? "" : "+"}
             {hbar(s.netTinybar)} <span style={{ fontSize: "0.4em" }}>HBAR</span>
           </p>
         ) : (
-          <p className="figure nil">Not trading yet.</p>
+          <p className="fig nil">Not trading yet.</p>
         )}
-        <p className="figure-sub">
+        <p className="fig-sub">
           {metCount} of {s.qualifications.length} qualifications proven on-chain
           {v.live ? ` · revenue ${hbar(s.revenueTinybar)} HBAR, cost ${hbar(s.costTinybar)} HBAR` : ""}
           {s.marginPct === null ? "" : ` · margin ${n(s.marginPct, 0, 2)}%`}
@@ -58,7 +58,7 @@ export default async function BooksPage() {
         </div>
       )}
 
-      <h2 className="lede" style={{ fontSize: "1.5rem", marginTop: "2.4rem" }}>
+      <h2 style={{ marginTop: "2.5rem" }}>
         What the track asks for
       </h2>
       <ul className="cards">
@@ -73,10 +73,10 @@ export default async function BooksPage() {
         ))}
       </ul>
 
-      <h2 className="lede" style={{ fontSize: "1.5rem", marginTop: "2.4rem" }}>
+      <h2 style={{ marginTop: "2.5rem" }}>
         The ledger
       </h2>
-      <div className="ev-wrap">
+      <div className="tbl-wrap">
         <table className="ev">
           <thead>
             <tr><th>Line</th><th>Value</th><th>Where it comes from</th></tr>
@@ -98,7 +98,7 @@ export default async function BooksPage() {
         </table>
       </div>
 
-      <h2 className="lede" style={{ fontSize: "1.5rem", marginTop: "2.4rem" }}>
+      <h2 style={{ marginTop: "2.5rem" }}>
         Why it cannot spend itself to death
       </h2>
       <p className="sub">
@@ -119,7 +119,7 @@ export default async function BooksPage() {
           ? `The unit cost above is the measured mainnet median, because the topic holds ${v.measured.samples} paid calls and a figure drawn from that would be noise.`
           : `The unit cost above is measured from this agent's own ${v.measured.samples} paid calls, not from a constant.`}
       </p>
-      <div className="ev-wrap">
+      <div className="tbl-wrap">
         <table className="ev">
           <thead><tr><th>Measured cost</th><th>Tinybar</th><th>Paid by</th></tr></thead>
           <tbody>

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import type { Blueprint, Evidence, Finding } from "@fallow/core";
-import { runScan, ScanFailed } from "@/lib/scan";
 import type { ReadMeta } from "@fallow/mirror";
+import { runScan, ScanFailed } from "@/lib/scan";
+import { FixAction } from "./FixAction";
 
 export const dynamic = "force-dynamic";
 
@@ -13,18 +14,16 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /**
- * Every number on this page is formatted with an explicit "en-US" locale.
+ * Every number here is formatted with an explicit "en-US" locale.
  *
  * A bare toLocaleString() follows the machine's locale, and on an en-IN
- * machine it renders 448810000 as 44,88,10,000. A figure a judge is invited
+ * machine it renders 448810000 as 44,88,10,000. A figure a reader is invited
  * to check by hand must not depend on where the server happens to be.
  */
 const n = (x: number, min = 0, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: min, maximumFractionDigits: max });
 
 const usd = (x: number) => "$" + (Math.abs(x) < 10 ? n(x, 2, 2) : n(Math.round(x)));
-
-/** Keep decimals only where they are legible; never round a small figure away. */
 const hbar = (x: number) => (x >= 1000 ? n(Math.round(x)) : n(x, 0, 6));
 
 const when = (consensus: string) => {
@@ -43,14 +42,14 @@ export default async function ScanPage({ params }: Params) {
   } catch (err) {
     if (err instanceof ScanFailed) {
       return (
-        <main>
+        <main className="wrap wrap-narrow" style={{ paddingBlock: "3rem" }}>
           <div className="err">
-            <strong>{err.detail.code.replace("-", " ")}</strong>
+            <strong>{err.detail.code.replaceAll("-", " ")}</strong>
             <p>{err.detail.message}</p>
           </div>
-          <p className="egs">
-            <a href="/">Back</a>
-          </p>
+          <a className="btn btn-ghost" href="/">
+            Scan something else
+          </a>
         </main>
       );
     }
@@ -64,39 +63,39 @@ function Report({
   bp: Blueprint; meta: ReadMeta; requests: number; asked: string;
 }) {
   const nothing = bp.counts.costed === 0;
+  const costedIds = bp.findings.filter((f) => f.severity === "costed").map((f) => f.id);
 
   return (
-    <main>
+    <main className="wrap" style={{ paddingBlock: "2.25rem 1rem" }}>
       <div className="headline">
-        <p className="label">
+        <p className="k">
           {bp.kind} {bp.id} is losing, per year
         </p>
         {nothing ? (
-          <p className="figure nil">Nothing we can put a number on.</p>
+          <p className="fig nil">Nothing we can put a number on.</p>
         ) : (
-          <p className="figure">
+          <p className="fig">
             {bp.annualUsd === null ? `${hbar(bp.annualHbar)} HBAR` : usd(bp.annualUsd)}
           </p>
         )}
         {!nothing && (
-          <p className="figure-sub">
-            {hbar(bp.annualHbar)} HBAR per year
+          <p className="fig-sub">
+            {hbar(bp.annualHbar)} HBAR a year
             {bp.annualUsd === null
               ? " · the exchange rate is too old to convert, so no dollar figure is shown"
               : ` at $${bp.rateUsed.toFixed(6)} per HBAR`}
           </p>
         )}
         {bp.oneOffHbar > 0 && (
-          <p className="oneoff">
+          <p className="fig-sub">
             Plus {hbar(bp.oneOffHbar)} HBAR
-            {bp.oneOffUsd === null ? "" : ` (${usd(bp.oneOffUsd)})`} that is lost once, not
-            every year, and is kept out of the figure above.
+            {bp.oneOffUsd === null ? "" : ` (${usd(bp.oneOffUsd)})`} lost once rather than every
+            year, kept out of the figure above.
           </p>
         )}
-        <p className="figure-sub">
-          {bp.counts.costed} costed {bp.counts.costed === 1 ? "finding" : "findings"},{" "}
-          {bp.counts.flagged} flagged, {bp.counts.info} for information. The figure is the
-          sum of the costed ones only, so it understates.
+        <p className="fig-sub">
+          {bp.counts.costed} costed, {bp.counts.flagged} flagged, {bp.counts.info} for
+          information — the figure is the sum of the costed ones only, so it understates.
         </p>
       </div>
 
@@ -104,23 +103,29 @@ function Report({
         <div className="note">
           <b>Fallow found nothing to report on {bp.id}.</b>{" "}
           {bp.kind === "account" || bp.kind === "contract"
-            ? "Its staking election is current, it is earning the full published reward rate, and it has no standing approvals."
+            ? "Its staking election is current, it earns the full published reward rate, and it has no standing approvals."
             : `Fallow does not yet have a finding set for a ${bp.kind}. The id resolved correctly; there is simply nothing here to say about it.`}
         </div>
       ) : (
         <ul className="cards">
           {/*
-            Keyed by position, not by f.id. A finding id is a TYPE from the
-            catalogue, and several types legitimately occur more than once in
+            Keyed by position, not by f.id. A finding id names a TYPE from the
+            catalogue and several types legitimately occur more than once in
             one scan — one `crypto-allowance-open` per spender, for instance.
-            Keying by id gave duplicate React keys on real ids: before the fee
-            findings were aggregated, token 0.0.4929186 rendered six cards all
-            keyed `transfer-tax-pct`.
           */}
           {bp.findings.map((f, i) => (
-            <Card key={`${f.id}:${i}`} f={f} />
+            <Card key={`${f.id}:${i}`} f={f} target={bp.id} />
           ))}
         </ul>
+      )}
+
+      {costedIds.length > 0 && (
+        <div className="note">
+          <b>Nothing above was signed and nothing was submitted.</b> A fix is handed to you as
+          unsigned transaction bytes: your wallet signs them, or you decline. Applying one costs
+          about 440,000 tinybar — roughly two hundredths of a cent — and there is no lock-up, no
+          bonding period and no slashing on Hedera.
+        </div>
       )}
 
       <Provenance bp={bp} meta={meta} requests={requests} asked={asked} />
@@ -128,7 +133,7 @@ function Report({
   );
 }
 
-function Card({ f }: { f: Finding }) {
+function Card({ f, target }: { f: Finding; target: string }) {
   return (
     <li className="card">
       <div className="card-head">
@@ -153,11 +158,11 @@ function Card({ f }: { f: Finding }) {
       {f.evidence.length > 0 && (
         <details className="ev">
           <summary>
-            Evidence &mdash; {f.evidence.length} field
-            {f.evidence.length === 1 ? "" : "s"}, read from the mirror node
+            {f.evidence.length} field{f.evidence.length === 1 ? "" : "s"} read from the mirror
+            node
           </summary>
-          <div className="ev-wrap">
-            <table className="ev">
+          <div className="tbl-wrap">
+            <table>
               <thead>
                 <tr>
                   <th>Endpoint</th>
@@ -179,14 +184,15 @@ function Card({ f }: { f: Finding }) {
         </details>
       )}
 
-      {f.remedy && (
-        <p className="remedy">
-          Fix: <b>{f.remedy.op}</b>
-          {"nodeId" in f.remedy ? ` → node ${f.remedy.nodeId}` : ""}
-          {"spender" in f.remedy ? ` → ${f.remedy.spender}` : ""} on {f.remedy.target}.
-          Fallow builds this as unsigned transaction bytes you sign in your own wallet.
+      {f.severity === "costed" ? (
+        <FixAction id={target} findingId={f.id} />
+      ) : f.remedy ? (
+        <p className="why">
+          There is a transaction for this — <b>{f.remedy.op}</b>
+          {"spender" in f.remedy ? ` on ${f.remedy.spender}` : ""} — but Fallow will not put a
+          figure on the finding, so it does not push the fix either.
         </p>
-      )}
+      ) : null}
     </li>
   );
 }
@@ -203,7 +209,7 @@ function Provenance({
         <dd>{asked}</dd>
         <dt>resolved</dt>
         <dd>
-          {bp.id} &middot; {bp.kind}
+          {bp.id} · {bp.kind}
         </dd>
         <dt>read at</dt>
         <dd>{when(bp.readAt)}</dd>
@@ -215,8 +221,7 @@ function Provenance({
         <dd>{bp.rewardCap} tinybar per hbar per day, the highest any node publishes</dd>
         <dt>requests</dt>
         <dd>
-          {requests} GETs to the mirror node, no writes · {meta.requests} of them to read
-          this id
+          {requests} GETs to the mirror node, no writes · {meta.requests} of them to read this id
         </dd>
         <dt>tokens</dt>
         <dd>
@@ -229,6 +234,10 @@ function Provenance({
         <dt>json</dt>
         <dd>
           <a href={`/api/scan/${encodeURIComponent(bp.id)}`}>/api/scan/{bp.id}</a>
+        </dd>
+        <dt>hashscan</dt>
+        <dd>
+          <a href={`https://hashscan.io/mainnet/account/${bp.id}`}>check it yourself →</a>
         </dd>
       </dl>
     </section>
