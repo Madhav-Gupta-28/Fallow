@@ -427,11 +427,28 @@ export async function reconcileRevenue(
      * choice means — so one USDC scan is worth one HBAR scan by our own
      * published terms, and no oracle has to be trusted to say so.
      */
+    let tokenPayer: string | undefined;
     if (credit <= 0n && usdcToken && usdcUnitPrice > 0n) {
-      const units = (t.token_transfers ?? [])
-        .filter((x) => x.token_id === usdcToken && x.account === agentAccount)
+      const legs = (t.token_transfers ?? []).filter((x) => x.token_id === usdcToken);
+      const units = legs
+        .filter((x) => x.account === agentAccount)
         .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
-      if (units === usdcUnitPrice) credit = usdcEquivalentTinybar;
+      if (units === usdcUnitPrice) {
+        credit = usdcEquivalentTinybar;
+        /*
+         * The payer of a token payment is in the token transfer list.
+         *
+         * Reading it from the HBAR debits names the facilitator, because on
+         * a facilitator-settled USDC payment the only HBAR that moves is the
+         * network fee it pays. That is how the first USDC customer was
+         * briefly credited to 0.0.10571514 — an account that has never
+         * bought anything, listed on the page as one of three customers.
+         */
+        tokenPayer = legs
+          .filter((x) => x.account !== agentAccount && tinybar(x.amount ?? 0) < 0n)
+          .sort((a, b) => Number(tinybar(a.amount ?? 0) - tinybar(b.amount ?? 0)))[0]?.account;
+        if (!tokenPayer) continue;
+      }
     }
     if (credit <= 0n) continue;
 
@@ -460,6 +477,7 @@ export async function reconcileRevenue(
       .sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
 
     const payer =
+      tokenPayer ??
       debits.find((d) => d.amount === credit)?.account ??
       debits.find((d) => d.amount >= credit)?.account;
     if (!payer) continue;
