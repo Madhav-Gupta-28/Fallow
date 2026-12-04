@@ -110,3 +110,54 @@ test("a trailing slash on the base URL does not double up", async () => {
   await c.get("accounts/0.0.1");
   assert.equal(calls[0], "https://x/api/v1/accounts/0.0.1");
 });
+
+test("an empty page ends the walk, however insistent the next link is", async () => {
+  // Hedera's mirror node emits a `links.next` on a timestamp-paginated
+  // collection even when the page it just served was not full, and that link
+  // steps backwards in fixed sixty-day windows for ever. Measured against
+  // /transactions for the agent account: page one carried all 18 rows and
+  // still offered a next link at `timestamp=lt:` a date before the account
+  // existed, and every page after it returned nothing and offered another.
+  //
+  // Following the link alone therefore spent the whole page budget — ten
+  // requests to read eighteen rows — and then reported `truncated`, putting
+  // an "at least" caveat on a figure that was complete. The agent's own cost
+  // reconciliation was published with that caveat.
+  let served = 0;
+  const { impl, calls } = fakeFetch((url) => {
+    served++;
+    if (url.includes("page=")) {
+      // Every later page: nothing, and yet another link.
+      return { status: 200, body: { items: [], links: { next: `/api/v1/items?page=${served}` } } };
+    }
+    return { status: 200, body: { items: [1, 2, 3], links: { next: "/api/v1/items?page=1" } } };
+  });
+  const c = new MirrorClient({ base: "https://x/api/v1", fetchImpl: impl });
+
+  const r = await c.paginate<number>("/items", "items", 10);
+  assert.deepEqual(r.items, [1, 2, 3], "every row is still collected");
+  assert.equal(r.pages, 2, "it stops at the first empty page, not at the page bound");
+  assert.equal(calls.length, 2, "ten requests to read three rows is the bug this guards");
+  assert.equal(
+    r.truncated,
+    false,
+    "nothing was left unread, so the caller must not be told the figure is a floor",
+  );
+});
+
+test("a short page that is not empty is still followed", async () => {
+  // The rule is "no rows means no more data", not "a short page means the
+  // end". A collection may legitimately serve fewer rows than the limit and
+  // still have more behind it, and stopping there would silently drop them —
+  // which is the failure the truncation flag exists to prevent.
+  const { impl } = fakeFetch((url) =>
+    url.includes("page=2")
+      ? { status: 200, body: { items: [9], links: { next: null } } }
+      : { status: 200, body: { items: [1], links: { next: "/api/v1/items?page=2" } } },
+  );
+  const c = new MirrorClient({ base: "https://x/api/v1", fetchImpl: impl });
+
+  const r = await c.paginate<number>("/items?limit=100", "items", 10);
+  assert.deepEqual(r.items, [1, 9], "a short page is not an empty one");
+  assert.equal(r.truncated, false);
+});

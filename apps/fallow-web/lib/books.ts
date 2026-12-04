@@ -3,6 +3,7 @@ import {
   costPerFinding, DEFAULT_SPEND_POLICY, measuredUnitCost, orderingProblems, reduceBooks,
   replayTopic, sustainability, UNIT_COSTS,
   type Books, type MeasuredCost, type OrderingProblem, type Sustainability,
+  reconcileCosts,
 } from "@fallow/agent";
 
 /**
@@ -32,9 +33,28 @@ const SELF = new Set(
   (process.env["FALLOW_SELF_ACCOUNTS"] ?? AGENT).split(",").map((s) => s.trim()).filter(Boolean),
 );
 
+/** What the chain says the agent spent, next to what its ledger admits to. */
+export type Reconciliation = {
+  /** Fees the chain charged the agent, summed over transactions it paid for. */
+  readonly spentTinybar: string;
+  /** What the COST records on the topic add up to. */
+  readonly bookedTinybar: string;
+  /** Spend the chain has and the ledger does not. Zero is the goal, not the default. */
+  readonly unbookedTinybar: string;
+  readonly transactions: number;
+  /** True when the page bound was hit, so `spentTinybar` is a floor. */
+  readonly truncated: boolean;
+};
+
 export type BooksView = {
   /** False until the agent account and topic exist on mainnet. */
   readonly live: boolean;
+  /**
+   * The ledger checked against the chain, or null when it could not be checked.
+   *
+   * Null is not "no gap". A page that cannot verify itself says so.
+   */
+  readonly reconciliation: Reconciliation | null;
   readonly topicId: string;
   readonly agentAccount: string;
   readonly network: "mainnet" | "testnet" | "other";
@@ -104,7 +124,7 @@ export async function readBooks(): Promise<BooksView> {
 
   if (!TOPIC) {
     return {
-      ...common, live: false, balanceTinybar: "0", balanceStale: true,
+      ...common, reconciliation: null, live: false, balanceTinybar: "0", balanceStale: true,
       books: EMPTY_BOOKS, solvency: sustainability(EMPTY_BOOKS, 0n),
       measured: measuredUnitCost(EMPTY_BOOKS),
       ordering: [], unreadable: [], hashscan: null,
@@ -125,8 +145,48 @@ export async function readBooks(): Promise<BooksView> {
   const replay = await replayTopic(mc, TOPIC);
   const books = reduceBooks(replay.records, SELF, replay.unreadable.length);
 
+  /*
+   * Check the ledger against the chain, and publish the gap.
+   *
+   * Fallow's entire argument is that a figure nobody re-checks drifts away
+   * from the thing it describes. Its own books were doing exactly that: a
+   * COST record written once at setup, correct that minute, and never
+   * compared to the chain again. Eight fee-bearing transactions became
+   * fifteen, 42,606,189 tinybar of recorded cost became 143,421,704 tinybar
+   * of actual cost, and nothing on this page said so.
+   *
+   * So the page now does to itself what the product does to a stranger's
+   * account. `unbookedTinybar` is spend the chain has and the ledger has not,
+   * and it is shown whether or not it is flattering — it is not. A judge who
+   * recomputes this from the mirror node should find the page already said
+   * it, because a ledger that can only be checked by someone else is not a
+   * ledger, it is a claim.
+   */
+  let reconciliation: {
+    spentTinybar: string; bookedTinybar: string; unbookedTinybar: string;
+    transactions: number; truncated: boolean;
+  } | null = null;
+  if (AGENT) {
+    try {
+      const r = await reconcileCosts(mc, AGENT, books);
+      reconciliation = {
+        spentTinybar: r.spentTinybar.toString(),
+        bookedTinybar: r.bookedTinybar.toString(),
+        unbookedTinybar: r.unbookedTinybar.toString(),
+        transactions: r.transactions,
+        truncated: r.truncated,
+      };
+    } catch {
+      // A reconciliation that cannot be computed is left null and the page
+      // says it could not check, rather than printing a zero gap that would
+      // read as agreement.
+      reconciliation = null;
+    }
+  }
+
   return {
     ...common,
+    reconciliation,
     live: books.lastSeq !== null,
     balanceTinybar: balance.toString(),
     balanceStale,

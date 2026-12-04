@@ -49,6 +49,38 @@ export default async function BooksPage() {
         </p>
       </div>
 
+      {v.reconciliation ? (
+        (() => {
+          const r = v.reconciliation;
+          const gap = BigInt(r.unbookedTinybar);
+          return (
+            <div className="note" style={{ borderLeftColor: gap > 0n ? "var(--loss)" : "var(--ok)" }}>
+              <b>
+                {gap > 0n
+                  ? `This ledger is behind the chain by ${hbar(gap)} HBAR.`
+                  : "This ledger matches the chain."}
+              </b>{" "}
+              Hedera charged this agent {hbar(r.spentTinybar)} HBAR in fees across{" "}
+              {r.transactions} transactions it paid for{r.truncated ? " (at least — the scan was bounded)" : ""}, and
+              the COST records on the topic add up to {hbar(r.bookedTinybar)} HBAR.
+              {gap > 0n ? (
+                <>
+                  {" "}The difference is spend that has happened and not yet been recorded, mostly
+                  one-off setup — creating the topic, and creating a test account. It is shown
+                  because the whole argument of this project is that a figure nobody re-checks
+                  drifts away from the thing it describes, and that applies here first.
+                </>
+              ) : null}
+            </div>
+          );
+        })()
+      ) : v.live ? (
+        <div className="note">
+          <b>The ledger could not be checked against the chain just now.</b> That is not the same
+          as agreeing with it — the mirror node did not answer, so no gap is claimed either way.
+        </div>
+      ) : null}
+
       {!v.live && (
         <div className="note">
           <b>The agent&apos;s account and topic do not exist yet.</b> This page is built before

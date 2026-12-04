@@ -96,7 +96,25 @@ export class MirrorClient {
       pages++;
       if (!body) break;
       const page = body[field];
-      if (Array.isArray(page)) items.push(...(page as T[]));
+      const batch: T[] = Array.isArray(page) ? (page as T[]) : [];
+      items.push(...batch);
+
+      // An empty page is the end of the data, whatever the links say.
+      //
+      // The mirror node emits a `links.next` on a timestamp-paginated
+      // collection even when the page it just served was not full, and that
+      // link walks backwards in fixed sixty-day windows forever. Following it
+      // returns zero rows, then zero rows again, until the page bound runs
+      // out. Trusting the link alone therefore cost ten requests where one
+      // would do, and — worse — reported `truncated` on a figure that was
+      // actually complete, so the agent's own books carried an "at least"
+      // caveat they had not earned. /network/nodes terminates properly; the
+      // timestamp-keyed collections do not.
+      if (batch.length === 0) {
+        path = null;
+        break;
+      }
+
       const links = body["links"] as { next?: string | null } | undefined;
       const next = links?.next ?? null;
       // The mirror node's next link includes the /api/v1 prefix that base

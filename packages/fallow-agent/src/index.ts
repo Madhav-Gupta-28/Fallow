@@ -10,6 +10,10 @@ export {
 } from "./books.ts";
 export { replayTopic, type Replay } from "./replay.ts";
 export {
+  reconcileCosts, reconcileRevenue,
+  type CostReconciliation, type RevenueLine, type RevenueReconciliation,
+} from "./publish.ts";
+export {
   scanForReceipts, type ReceiptScan, type Settleable,
 } from "./receipts.ts";
 export {
