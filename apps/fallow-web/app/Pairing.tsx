@@ -9,31 +9,45 @@ import { useState } from "react";
  * Hedera holders are actually sitting at: a browser extension cannot scan
  * one. The second problem was the link beside it. A bare `wc:` href opens
  * nothing unless some native application has registered that protocol, and
- * HashPack has no desktop application — its entry in the WalletConnect
- * registry carries `mobile_link: hashpack://`, a `chrome_store` URL and a
- * `webapp_link`, and **no `desktop_link` at all**. So on a desktop the button
- * genuinely had nothing behind it.
+ * none of these wallets ships a desktop one — every entry in the
+ * WalletConnect registry carries a mobile scheme and a `webapp_link`, and
+ * **no `desktop_link` at all**. So on a desktop the button had nothing behind
+ * it. `webapp_link` handed `/wc?uri=<encoded>` is WalletConnect's standard
+ * shape for a wallet that pairs through a web page, and that page relays to
+ * the extension.
  *
- * `webapp_link` is the path that exists: `https://link.hashpack.app`, handed
- * the pairing URI as `/wc?uri=<encoded>`, which is WalletConnect's standard
- * shape for a wallet that handles pairing through a web page instead of a
- * protocol handler. That page relays the pairing to the extension.
+ * **Why more than one wallet is offered, and why HashPack is not first.**
+ * HashPack reads Blockaid, and Blockaid returns DRAINER / CRITICAL for every
+ * `*.vercel.app` subdomain — measured against this host, against a
+ * competitor's, against Vercel's own `ai-sdk.vercel.app`, and against a
+ * subdomain invented for the test that has never been registered and serves
+ * 404. The bare `vercel.app` apex comes back clean, so it is a wildcard over
+ * the subdomains and not a judgement about anything on this page. Nothing in
+ * this code can answer it.
  *
- * **Unverified end to end.** Cloudflare refuses automated requests to that
- * host, and no extension is installed here, so the handoff itself has not
- * been exercised — only the URL it is built from, which is read from the
- * registry rather than guessed. The pairing URI is therefore always shown and
- * always copyable, because that path needs nothing to be true about anyone
- * else's website.
+ * What this code *can* do is not insist on that one wallet. The session
+ * request has always been the plain HIP-820 `hedera` namespace, so any wallet
+ * implementing it can answer; only this component named a single one. Kabila
+ * and Blade are offered first, their links read from the registry rather than
+ * guessed, and HashPack is kept because plenty of people have it and the
+ * warning is dismissable.
+ *
+ * **Unverified end to end.** Cloudflare refuses automated requests to these
+ * hosts and no extension is installed here, so the handoffs have not been
+ * exercised — only the URLs they are built from. The pairing URI is therefore
+ * always shown and always copyable, because that path needs nothing to be
+ * true about anyone else's website.
  */
 
-/** From HashPack's WalletConnect registry entry. */
-const HASHPACK_WEBAPP = "https://link.hashpack.app";
+/** From each wallet's WalletConnect registry entry, read not guessed. */
+const WALLETS = [
+  { name: "Kabila", webapp: "https://wallet.kabila.app" },
+  { name: "Blade", webapp: "https://welcome.bladewallet.io" },
+  { name: "HashPack", webapp: "https://link.hashpack.app" },
+] as const;
 
 export function Pairing({ uri }: { uri: string; qr?: string }) {
   const [copied, setCopied] = useState(false);
-
-  const handoff = `${HASHPACK_WEBAPP}/wc?uri=${encodeURIComponent(uri)}`;
 
   async function copy() {
     try {
@@ -49,19 +63,24 @@ export function Pairing({ uri }: { uri: string; qr?: string }) {
   return (
     <div className="pairbox">
       <p className="wstate" style={{ marginBottom: "0.7rem" }}>
-        Approve the connection in HashPack. Nothing is signed by connecting.
+        Approve the connection in your wallet. Nothing is signed by connecting.
       </p>
 
-      <div className="fixbar" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
-        <a className="btn" href={handoff} target="_blank" rel="noreferrer">
-          Open HashPack
-        </a>
+      <div className="fixbar" style={{ borderTop: 0, paddingTop: 0, marginTop: 0, flexWrap: "wrap" }}>
+        {WALLETS.map((w, i) => (
+          <a
+            key={w.name}
+            className={i === 0 ? "btn" : "btn btn-ghost"}
+            href={`${w.webapp}/wc?uri=${encodeURIComponent(uri)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open {w.name}
+          </a>
+        ))}
         <button className="btn btn-ghost" onClick={copy} type="button">
           {copied ? "Copied" : "Copy pairing link"}
         </button>
-        <span className="what">
-          If the extension does not come forward, paste the link into HashPack → Connect.
-        </span>
       </div>
 
       <input
@@ -83,7 +102,11 @@ export function Pairing({ uri }: { uri: string; qr?: string }) {
       />
 
       <p className="wstate" style={{ marginTop: "0.6rem" }}>
-        On a phone, open the same link in HashPack, Kabila or Blade.
+        Any wallet implementing HIP-820 can take this link — paste it into the wallet&apos;s
+        own Connect field if the extension does not come forward.{" "}
+        <strong>HashPack will warn that this site is malicious.</strong> It reads Blockaid,
+        which returns that for every <span className="num">*.vercel.app</span> subdomain —
+        including Vercel&apos;s own, and including one we invented that has never existed.
       </p>
     </div>
   );

@@ -47,18 +47,22 @@ const NETWORK = process.env.NEXT_PUBLIC_HEDERA_NETWORK === "testnet" ? "testnet"
 /**
  * The one hostname this application calls itself, whatever it is served from.
  *
- * Deliberately not the `fallow-hedera` one. Two independent Hedera wallets —
- * HashPack and Ascend — showed the same "blacklisted as malicious" string for
- * this deployment, which means a shared list rather than one vendor's
- * opinion, and the pattern those lists are built around is a brand name on a
- * free host. MetaMask's own blocklist carries 1,924 vercel.app entries: 120
- * contain "uniswap", 59 "metamask", 44 "coinbase". A domain reading
- * `fallow-hedera.vercel.app` is that shape exactly, and no amount of correct
- * metadata argues a scanner out of it.
+ * This used to say the host was deliberately NOT the `fallow-hedera` one,
+ * reasoning that two wallets calling the deployment malicious meant a shared
+ * list, and that such lists are built around a brand name on a free host.
+ * That reasoning was wrong, and the measurement that settled it is worth
+ * keeping: both wallets read Blockaid, and asking Blockaid directly through
+ * MetaMask's dApp-scanning endpoint returns DRAINER / CRITICAL for every
+ * `*.vercel.app` subdomain tried — this one, a competitor's, Vercel's own
+ * `ai-sdk.vercel.app`, and a subdomain invented for the test that has never
+ * been registered and serves 404. The bare `vercel.app` apex comes back
+ * clean. A wildcard over the subdomains explains all of that; a brand-word
+ * heuristic cannot explain a flag on a hostname nobody has ever owned.
  *
- * So the application names itself from a host with no brand word in it. That
- * is a workaround and not a fix: the fix is a domain of our own, and this
- * remains a free host with other people's history on it.
+ * So the name buys nothing against the warning and is chosen for being the
+ * better name. The fix is a hostname outside `*.vercel.app`, or a
+ * false-positive review; until then the pairing offers wallets that do not
+ * read Blockaid, and the unsigned bytes remain available to any tool.
  */
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fallow-hedera.vercel.app";
 export const CHAIN = `hedera:${NETWORK}` as const;
