@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { Nav } from "./Nav";
 
 const NETWORK = (process.env["HEDERA_NETWORK"] ?? "testnet") === "mainnet" ? "mainnet" : "testnet";
+const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
 
 export const metadata: Metadata = {
   title: "Fallow — what your Hedera account is losing",
   description:
-    "Paste a Hedera id and see, in dollars a year, what it is losing. Every figure shows the mirror-node field it came from, and the transaction that fixes it is yours to sign. No wallet needed to look.",
+    "Paste a Hedera id. See what it loses a year, with the field reading behind every figure. No wallet needed to look.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -16,34 +18,46 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="claude:viewport-fit-sides" content="cover" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&family=JetBrains+Mono:wght@400;500&display=swap"
-        />
       </head>
       <body>
-        <header className="topbar">
-          <div className="wrap topbar-in">
-            <a className="mark" href="/">
-              Fall<b>ow</b>
+        <header className="masthead">
+          <div className="doc">
+            <a className="wordmark" href="/">
+              <b>FALLOW.</b>
+              <span className="typed lnk" style={{ fontSize: 15 }}>
+                {AGENT || "the agent"} ↗
+              </span>
             </a>
-            <span className="net">{NETWORK}</span>
-            <nav>
-              <a href="/scan/0.0.8428337">Example</a>
-              <a href="/watch">Watch</a>
-              <a href="/books">Its own books</a>
-              <a href="https://github.com/Madhav-Gupta-28/Fallow">Source</a>
-            </nav>
+            <Nav />
+            <div className="double-rule" />
           </div>
         </header>
+
         {children}
-        <footer className="foot">
-          <div className="wrap">
-            Read-only to look. Fallow never asks for a key or a seed phrase, and the free scan
-            touches nothing. Figures come from Hedera&apos;s public mirror node and each one is
-            shown with the field it was read from. A fix is handed to you as{" "}
-            <strong>unsigned</strong> transaction bytes that your own wallet signs — Fallow holds
-            no key of yours and submits nothing on your behalf.
+
+        <footer className="colophon">
+          <div className="doc">
+            <div className="double-rule" style={{ marginBottom: "1.6rem" }} />
+            <div className="sigs">
+              <div>
+                <div className="hand">the holder</div>
+                <div className="sigline">Signs the fix, or does not. Keeps the key</div>
+              </div>
+              <div>
+                <div className="hand">fallow</div>
+                <div className="sigline">Reads the ledger, publishes what it finds</div>
+              </div>
+              <div>
+                <div className="hand">nobody</div>
+                <div className="sigline">Holds your HBAR at any point — there is no custody</div>
+              </div>
+            </div>
+            <p className="fineprint">
+              Every figure is a free read of Hedera&apos;s public mirror node, shown with the field
+              it came from. A fix is handed to you <strong>unsigned</strong>; your wallet signs it
+              or you decline. Running on {NETWORK}. MIT licence ·{" "}
+              <a className="lnk" href="https://github.com/Madhav-Gupta-28/Fallow">source ↗</a>
+            </p>
           </div>
         </footer>
       </body>

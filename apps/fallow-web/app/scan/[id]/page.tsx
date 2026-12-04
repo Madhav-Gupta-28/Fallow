@@ -12,19 +12,18 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
-  return { title: `${decodeURIComponent(id)} — Fallow` };
+  return { title: `${decodeURIComponent(id)} — Fallow survey` };
 }
 
 /**
- * Every number here is formatted with an explicit "en-US" locale.
+ * Figures are formatted with an explicit "en-US" locale.
  *
- * A bare toLocaleString() follows the machine's locale, and on an en-IN
- * machine it renders 448810000 as 44,88,10,000. A figure a reader is invited
- * to check by hand must not depend on where the server happens to be.
+ * A bare toLocaleString follows the machine's locale, and on an en-IN machine
+ * 448810000 renders as 44,88,10,000. A number a reader is invited to check by
+ * hand must not depend on where the server happens to sit.
  */
 const n = (x: number, min = 0, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: min, maximumFractionDigits: max });
-
 const usd = (x: number) => "$" + (Math.abs(x) < 10 ? n(x, 2, 2) : n(Math.round(x)));
 const hbar = (x: number) => (x >= 1000 ? n(Math.round(x)) : n(x, 0, 6));
 
@@ -40,18 +39,19 @@ export default async function ScanPage({ params }: Params) {
 
   try {
     const { blueprint, meta, requests } = await runScan(asked);
-    return <Report bp={blueprint} meta={meta} requests={requests} asked={asked} />;
+    return <Survey bp={blueprint} meta={meta} requests={requests} asked={asked} />;
   } catch (err) {
     if (err instanceof ScanFailed) {
       return (
-        <main className="wrap wrap-narrow" style={{ paddingBlock: "3rem" }}>
-          <div className="err">
-            <strong>{err.detail.code.replaceAll("-", " ")}</strong>
-            <p>{err.detail.message}</p>
-          </div>
-          <a className="btn btn-ghost" href="/">
-            Scan something else
-          </a>
+        <main className="doc" style={{ paddingTop: "2.6rem" }}>
+          <p className="kicker" style={{ color: "var(--seal)" }}>
+            {err.detail.code.replaceAll("-", " ").toUpperCase()}
+          </p>
+          <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>Nothing to survey.</h1>
+          <p className="lede" style={{ marginTop: "1.2rem" }}>{err.detail.message}</p>
+          <p style={{ marginTop: "1.4rem" }}>
+            <a className="btn" href="/">Try another id</a>
+          </p>
         </main>
       );
     }
@@ -59,194 +59,196 @@ export default async function ScanPage({ params }: Params) {
   }
 }
 
-function Report({
-  bp, meta, requests, asked,
-}: {
-  bp: Blueprint; meta: ReadMeta; requests: number; asked: string;
-}) {
+function Survey({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; requests: number; asked: string }) {
   const nothing = bp.counts.costed === 0;
-  const costedIds = bp.findings.filter((f) => f.severity === "costed").map((f) => f.id);
+  const costed = bp.findings.filter((f) => f.severity === "costed");
 
   return (
-    <main className="wrap" style={{ paddingBlock: "2.25rem 1rem" }}>
-      <div className="headline">
-        <p className="k">
-          {bp.kind} {bp.id} is losing, per year
-        </p>
-        {nothing ? (
-          <p className="fig nil">Nothing we can put a number on.</p>
-        ) : (
-          <p className="fig">
-            {bp.annualUsd === null ? `${hbar(bp.annualHbar)} HBAR` : usd(bp.annualUsd)}
-          </p>
-        )}
-        {!nothing && (
-          <p className="fig-sub">
-            {hbar(bp.annualHbar)} HBAR a year
-            {bp.annualUsd === null
-              ? " · the exchange rate is too old to convert, so no dollar figure is shown"
-              : ` at $${bp.rateUsed.toFixed(6)} per HBAR`}
-          </p>
-        )}
-        {bp.oneOffHbar > 0 && (
-          <p className="fig-sub">
-            Plus {hbar(bp.oneOffHbar)} HBAR
-            {bp.oneOffUsd === null ? "" : ` (${usd(bp.oneOffUsd)})`} lost once rather than every
-            year, kept out of the figure above.
-          </p>
-        )}
-        <p className="fig-sub">
-          {bp.counts.costed} costed, {bp.counts.flagged} flagged, {bp.counts.info} for
-          information — the figure is the sum of the costed ones only, so it understates.
-        </p>
-      </div>
+    <main className="doc" style={{ paddingTop: "2.6rem" }}>
+      <p className="kicker">
+        SURVEY · {bp.kind.toUpperCase()} {bp.id} · READ {when(bp.readAt)}
+      </p>
 
-      {bp.findings.length === 0 ? (
-        <div className="note">
-          <b>Fallow found nothing to report on {bp.id}.</b>{" "}
-          {bp.kind === "account" || bp.kind === "contract"
-            ? "Its staking election is current, it earns the full published reward rate, and it has no standing approvals."
-            : `Fallow does not yet have a finding set for a ${bp.kind}. The id resolved correctly; there is simply nothing here to say about it.`}
-        </div>
+      {nothing ? (
+        <>
+          <h1 style={{ marginTop: "0.8rem", maxWidth: "17ch" }}>
+            Nothing here is <span className="hl">losing money</span>.
+          </h1>
+          <p className="lede" style={{ marginTop: "1.3rem" }}>
+            {bp.kind === "account" || bp.kind === "contract"
+              ? "Its staking is current, it earns the full rate, and it has no open approvals."
+              : `Fallow has no finding set for a ${bp.kind} yet. The id is real; there is simply nothing to say.`}
+          </p>
+        </>
       ) : (
-        <ul className="cards">
-          {/*
-            Keyed by position, not by f.id. A finding id names a TYPE from the
-            catalogue and several types legitimately occur more than once in
-            one scan — one `crypto-allowance-open` per spender, for instance.
-          */}
-          {bp.findings.map((f, i) => (
-            <Card key={`${f.id}:${i}`} f={f} target={bp.id} />
-          ))}
-        </ul>
+        <>
+          <h1 style={{ marginTop: "0.8rem", maxWidth: "15ch" }}>
+            This one loses{" "}
+            <span className="hl">
+              {bp.annualUsd === null ? `${hbar(bp.annualHbar)} ℏ` : usd(bp.annualUsd)}
+            </span>{" "}
+            a year.
+          </h1>
+
+          <div className="sheet sheet-pad" style={{ marginTop: "1.6rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ flex: "1 1 17rem" }}>
+              <p className="label muted">EVERY YEAR, FROM NOW ON</p>
+              <p className="num" style={{ fontSize: "clamp(2.4rem,6.5vw,4rem)", lineHeight: 1, color: "var(--seal)", fontWeight: 700, margin: "0.4rem 0" }}>
+                {bp.annualUsd === null ? `${hbar(bp.annualHbar)} ℏ` : usd(bp.annualUsd)}
+              </p>
+              <p className="typed muted" style={{ fontSize: 14, margin: 0 }}>
+                {hbar(bp.annualHbar)} HBAR
+                {bp.annualUsd === null ? " · rate too old to convert" : ` at $${bp.rateUsed.toFixed(6)}`}
+              </p>
+              {bp.oneOffHbar > 0 && (
+                <p className="typed muted" style={{ fontSize: 14, margin: "0.5rem 0 0" }}>
+                  plus {hbar(bp.oneOffHbar)} HBAR lost once, kept out of the figure
+                </p>
+              )}
+            </div>
+            <div className="seal" style={{ ["--s" as string]: "140px" }}>
+              {bp.counts.costed}
+              <big>{bp.counts.costed === 1 ? "fault" : "faults"}</big>
+              costed from the ledger
+            </div>
+          </div>
+
+          <p className="typed muted" style={{ fontSize: 14, marginTop: "0.9rem" }}>
+            {bp.counts.costed} costed · {bp.counts.flagged} flagged · {bp.counts.info} noted. The
+            figure sums the costed ones only, so it understates.
+          </p>
+        </>
       )}
 
-      {costedIds.length > 0 && (
-        <div className="note">
-          <b>Nothing above was signed and nothing was submitted.</b> A fix is handed to you as
-          unsigned transaction bytes: your wallet signs them, or you decline. Applying one costs
-          about 440,000 tinybar — roughly two hundredths of a cent — and there is no lock-up, no
-          bonding period and no slashing on Hedera.
+      {bp.findings.length > 0 && (
+        <section className="section">
+          <p className="kicker">SCHEDULE OF FINDINGS</p>
+          <h2 style={{ marginTop: "0.7rem" }}>What is wrong</h2>
+          <div style={{ marginTop: "1.2rem" }}>
+            {bp.findings.map((f, i) => (
+              <FindingClause key={`${f.id}:${i}`} f={f} i={i + 1} target={bp.id} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {costed.length > 0 && (
+        <section className="section">
+          <p className="kicker">REMEDY</p>
+          <h2 style={{ marginTop: "0.7rem" }}>
+            We hand you the fix. <span className="hl">You sign it.</span>
+          </h2>
+          <p className="lede lede-wide" style={{ marginTop: "1.1rem" }}>
+            About two hundredths of a cent. No lock-up, no bonding, no slashing on Hedera. Fallow
+            holds no key of yours and can submit nothing on your behalf.
+          </p>
+        </section>
+      )}
+
+      <section className="section">
+        <p className="kicker">BUY THIS SURVEY</p>
+        <h2 style={{ marginTop: "0.7rem" }}>Pay the agent three cents.</h2>
+        <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
+          The same call an agent makes. It is recorded as revenue on Fallow&apos;s public topic.
+        </p>
+        <div style={{ marginTop: "1.2rem" }}>
+          <PayAndScan id={bp.id} />
+          <PayInjected id={bp.id} product="scan" label="Or pay with a browser wallet" />
         </div>
-      )}
-
-      <PayAndScan id={bp.id} />
-      <div style={{ marginTop: "-0.6rem", marginBottom: "1.5rem" }}>
-        <PayInjected id={bp.id} product="scan" label="Or pay with a browser wallet" />
-      </div>
+      </section>
 
       <Provenance bp={bp} meta={meta} requests={requests} asked={asked} />
     </main>
   );
 }
 
-function Card({ f, target }: { f: Finding; target: string }) {
+function FindingClause({ f, i, target }: { f: Finding; i: number; target: string }) {
+  const tone = f.severity === "costed" ? "" : f.severity === "flagged" ? "blue" : "ink";
   return (
-    <li className="card">
-      <div className="card-head">
-        <span className={`chip ${f.severity}`}>{f.severity}</span>
-        <h3>{f.title}</h3>
-        {f.severity === "costed" && (
-          <span className="cost">
-            {f.usdPerYear > 0 ? usd(f.usdPerYear) : `${hbar(f.hbarPerYear)} HBAR`}
-            {f.oneOff ? " once" : "/yr"}
-          </span>
+    <div className="clause">
+      <div className="no">§{i}</div>
+      <div className="body">
+        <div style={{ display: "flex", gap: "0.8rem", alignItems: "baseline", flexWrap: "wrap" }}>
+          <h3 style={{ flex: "1 1 15rem", fontFamily: "var(--font-serif)", fontSize: "1.18rem", textTransform: "none", letterSpacing: 0 }}>
+            {f.title}
+          </h3>
+          {f.severity === "costed" ? (
+            <span className="num" style={{ color: "var(--seal)", fontWeight: 700 }}>
+              {f.usdPerYear > 0 ? usd(f.usdPerYear) : `${hbar(f.hbarPerYear)} ℏ`}
+              {f.oneOff ? " once" : " / yr"}
+            </span>
+          ) : (
+            <span className={`stamp ${tone}`}>{f.severity}</span>
+          )}
+        </div>
+
+        <p style={{ marginTop: "0.5rem" }}>{f.detail}</p>
+
+        {f.severity === "flagged" && (
+          <p className="typed muted" style={{ fontSize: 14 }}>
+            Not costed — {f.whyNotCosted}
+          </p>
         )}
+
+        {f.evidence.length > 0 && (
+          <details style={{ marginTop: "0.6rem" }}>
+            <summary className="label" style={{ cursor: "pointer", color: "var(--link)" }}>
+              ▸ THE {f.evidence.length} FIELD{f.evidence.length === 1 ? "" : "S"} WE READ
+            </summary>
+            <div className="table-wrap" style={{ marginTop: "0.7rem" }}>
+              <table className="ledger">
+                <thead>
+                  <tr><th>Endpoint</th><th>Field</th><th>Value</th></tr>
+                </thead>
+                <tbody>
+                  {f.evidence.map((e: Evidence, k: number) => (
+                    <tr key={k}>
+                      <td className="typed" style={{ fontSize: 13 }}>{e.endpoint}</td>
+                      <td className="typed" style={{ fontSize: 13 }}>{e.field}</td>
+                      <td className="typed" style={{ fontSize: 13 }}>{String(e.value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+
+        {f.severity === "costed" ? <FixAction id={target} findingId={f.id} /> : null}
       </div>
-
-      <p>{f.detail}</p>
-
-      {f.severity === "flagged" && (
-        <p className="why">
-          <b>Why there is no number on this:</b> {f.whyNotCosted}
-        </p>
-      )}
-
-      {f.evidence.length > 0 && (
-        <details className="ev">
-          <summary>
-            {f.evidence.length} field{f.evidence.length === 1 ? "" : "s"} read from the mirror
-            node
-          </summary>
-          <div className="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Endpoint</th>
-                  <th>Field</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {f.evidence.map((e: Evidence, i: number) => (
-                  <tr key={i}>
-                    <td>{e.endpoint}</td>
-                    <td>{e.field}</td>
-                    <td className="v">{String(e.value)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      )}
-
-      {f.severity === "costed" ? (
-        <FixAction id={target} findingId={f.id} />
-      ) : f.remedy ? (
-        <p className="why">
-          There is a transaction for this — <b>{f.remedy.op}</b>
-          {"spender" in f.remedy ? ` on ${f.remedy.spender}` : ""} — but Fallow will not put a
-          figure on the finding, so it does not push the fix either.
-        </p>
-      ) : null}
-    </li>
+    </div>
   );
 }
 
-function Provenance({
-  bp, meta, requests, asked,
-}: {
-  bp: Blueprint; meta: ReadMeta; requests: number; asked: string;
-}) {
+function Provenance({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; requests: number; asked: string }) {
+  const rows: ReadonlyArray<readonly [string, React.ReactNode]> = [
+    ["asked", asked],
+    ["resolved", `${bp.id} · ${bp.kind}`],
+    ["read at", when(bp.readAt)],
+    ["rate", `$${bp.rateUsed.toFixed(6)} per HBAR${bp.rateStale ? " (too old to present)" : ""}`],
+    ["reward cap", `${bp.rewardCap} tinybar per HBAR per day`],
+    ["reads", `${requests} GETs, no writes · ${meta.requests} for this id`],
+    ["tokens", meta.tokensFound === 0 ? "none held" : `${meta.tokensChecked} of ${meta.tokensFound} checked`],
+    ["json", <a key="j" className="lnk" href={`/api/scan/${encodeURIComponent(bp.id)}`}>/api/scan/{bp.id}</a>],
+    ["hashscan", <a key="h" className="lnk" href={`https://hashscan.io/mainnet/account/${bp.id}`}>check it yourself ↗</a>],
+  ];
+
   return (
-    <section className="prov">
-      <dl>
-        <dt>asked</dt>
-        <dd>{asked}</dd>
-        <dt>resolved</dt>
-        <dd>
-          {bp.id} · {bp.kind}
-        </dd>
-        <dt>read at</dt>
-        <dd>{when(bp.readAt)}</dd>
-        <dt>rate</dt>
-        <dd>
-          ${bp.rateUsed.toFixed(6)} per HBAR{bp.rateStale ? " (too old to present)" : ""}
-        </dd>
-        <dt>reward cap</dt>
-        <dd>{bp.rewardCap} tinybar per hbar per day, the highest any node publishes</dd>
-        <dt>requests</dt>
-        <dd>
-          {requests} GETs to the mirror node, no writes · {meta.requests} of them to read this id
-        </dd>
-        <dt>tokens</dt>
-        <dd>
-          {meta.tokensFound === 0
-            ? "none held"
-            : `${meta.tokensChecked} of ${meta.tokensFound} checked in full${
-                meta.tokenListTruncated ? ", and more are associated than one page lists" : ""
-              }`}
-        </dd>
-        <dt>json</dt>
-        <dd>
-          <a href={`/api/scan/${encodeURIComponent(bp.id)}`}>/api/scan/{bp.id}</a>
-        </dd>
-        <dt>hashscan</dt>
-        <dd>
-          <a href={`https://hashscan.io/mainnet/account/${bp.id}`}>check it yourself →</a>
-        </dd>
-      </dl>
+    <section className="section">
+      <div className="double-rule" style={{ marginBottom: "1.1rem" }} />
+      <p className="kicker">FIELD NOTES</p>
+      <div className="table-wrap" style={{ marginTop: "0.8rem" }}>
+        <table className="ledger">
+          <tbody>
+            {rows.map(([k, v]) => (
+              <tr key={k}>
+                <td className="label" style={{ width: "11rem" }}>{k}</td>
+                <td className="typed" style={{ fontSize: 14 }}>{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
