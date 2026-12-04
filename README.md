@@ -169,6 +169,22 @@ pnpm test          # offline, over recorded mainnet snapshots
 pnpm verify        # re-checks the spec against live mainnet (needs python3)
 ```
 
+## Buy a scan for $0.01
+
+One file, no repository, no build step — see [`PAY.md`](PAY.md):
+
+```bash
+mkdir fallow-pay && cd fallow-pay && npm init -y
+npm i @x402/core@2.33.0 @x402/hedera@2.33.0 @hiero-ledger/sdk@2.90.1
+curl -O https://fallow-hedera.vercel.app/pay.mjs
+HEDERA_ACCOUNT=0.0.you HEDERA_KEY=0x... node pay.mjs 0.0.8428337
+```
+
+HBAR or USDC, your choice; the facilitator pays the Hedera fee, so $0.01 is the whole cost.
+Fallow never sees your key — the payment is signed on your machine. Your payment then appears
+in Fallow's own books at [`/books`](https://fallow-hedera.vercel.app/books), flagged as
+external because it came from an account Fallow does not control.
+
 ## For a judge
 
 Six checks, none of which requires trusting this repository. Each one is a command.
