@@ -13,6 +13,9 @@ export {
   scanForReceipts, type ReceiptScan, type Settleable,
 } from "./receipts.ts";
 export {
+  scanRelated, type RelatedAccount, type RelatedScan, type Relationship,
+} from "./related.ts";
+export {
   leafHash, merkleProof, merkleRoot, rootFromProof, verifyInclusion, type ProofStep,
 } from "./merkle.ts";
 export {

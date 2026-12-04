@@ -9,7 +9,7 @@ import { AgentSigner } from "@fallow/agent/signer";
 import { Publisher, reconcileCosts, reconcileRevenue } from "@fallow/agent/publish";
 import {
   blueprintDigest, decideSpend, reduceBooks, replayTopic, sustainability,
-  orderingProblems, measuredUnitCost, scanForReceipts, type Record_,
+  orderingProblems, measuredUnitCost, scanForReceipts, scanRelated, type Record_,
 } from "@fallow/agent";
 import { MirrorClient, MAINNET_MIRROR, TESTNET_MIRROR, networkFromChain, detect, snapshotFromChain } from "@fallow/mirror";
 import { bestNode, buildBlueprint, DEFAULT_POLICY, rewardCap, tinybar } from "@fallow/core";
@@ -315,6 +315,40 @@ async function checkReceipts() {
   }
 }
 
+/**
+ * What the chain can show about which accounts are ours.
+ *
+ * Answers the question the declared list only asserts.
+ */
+async function related() {
+  const agent = process.env["FALLOW_AGENT_ACCOUNT"]!;
+  const scan = await scanRelated(mc, agent, SELF);
+  console.log(`agent          ${scan.agent}`);
+  console.log(`declared ours  ${scan.declared.join(", ") || "(none)"}`);
+  console.log();
+  console.log("what the chain shows:");
+  if (scan.found.length === 0) console.log("  no related accounts found");
+  for (const f of scan.found) {
+    const mark = f.proven ? "PROVEN " : "flag   ";
+    const dec = f.declared ? "declared" : "NOT declared";
+    console.log(`  [${mark}] ${f.account.padEnd(14)} ${f.relationships.join(", ").padEnd(34)} ${dec}`);
+  }
+  console.log();
+  if (scan.undeclaredProven.length > 0) {
+    console.log(`PROBLEM: proven-related but not declared: ${scan.undeclaredProven.join(", ")}`);
+    console.log("  these would be counted as external revenue. add them to FALLOW_SELF_ACCOUNTS.");
+  } else {
+    console.log("ok: every account the chain proves is ours is declared");
+  }
+  if (scan.payersNotDeclared.length > 0) {
+    console.log();
+    console.log(`for a human to judge: ${scan.payersNotDeclared.join(", ")}`);
+    console.log("  these have paid us, which is NOT evidence of common control — every customer");
+    console.log("  does. But the account an operator funds an agent from is usually their own,");
+    console.log("  so decide each one rather than letting it default to external.");
+  }
+}
+
 /** Replay the topic and print the books, exactly as /books does. */
 async function books() {
   const topic = requireTopic();
@@ -341,7 +375,7 @@ const commands: Record<string, () => Promise<void>> = {
   status, "create-topic": createTopic, stake,
   "publish-findings": publishFindings, "publish-finding": publishFinding,
   "book-costs": bookCosts, "book-revenue": bookRevenue,
-  "check-receipts": checkReceipts, books,
+  "check-receipts": checkReceipts, related, books,
 };
 const run = commands[cmd];
 if (!run) {
