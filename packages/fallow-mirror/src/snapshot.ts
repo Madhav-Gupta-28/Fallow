@@ -118,10 +118,20 @@ export async function snapshotFromChain(
     };
   }
 
-  // `?limit=1` keeps the embedded transactions array to one entry. Note that
-  // `transactions=false` is a 400 on this endpoint, never a shortcut.
+  /*
+   * `transactions=false`, because the embedded transactions are never read.
+   *
+   * This said `?limit=1` and the comment beside it said `transactions=false`
+   * "is a 400 on this endpoint, never a shortcut". That is true of the
+   * `/accounts` list and false of `/accounts/{id}`, and the two were
+   * conflated — `MalformedRequest` in types.ts has always drawn the
+   * distinction correctly. Measured on mainnet: `?limit=1` on
+   * `/accounts/0.0.98` is 1,828 bytes and 1.22s, `transactions=false` is 937
+   * bytes and 0.45s, and both carry the balance and the staking election this
+   * actually reads.
+   */
   const [account, rewards, tokens, crypto, tokenAl, nftAl] = await Promise.all([
-    mc.get<AccountRecord>(`/accounts/${id}?limit=1`),
+    mc.get<AccountRecord>(`/accounts/${id}?transactions=false`),
     mc.get<{ rewards?: RewardRecord[] }>(`/accounts/${id}/rewards?limit=5&order=desc`),
     mc.get<{ tokens?: { token_id: string }[]; links?: { next?: string | null } }>(
       `/accounts/${id}/tokens?limit=25`,

@@ -16,6 +16,14 @@ import { useState, useTransition } from "react";
  * Navigating on the client instead means the loading state is on screen in
  * the same frame as the click, and `useTransition` keeps the button honest
  * about the fact that something is happening.
+ *
+ * This used to end "the scan itself was never the slow part; it answers in
+ * under half a second", which was measured on one warm account and is not
+ * true in general. Timed against production across account sizes, a fresh
+ * survey is one to three seconds, and `/scan/0.0.98` took **41 seconds**
+ * until the account read stopped asking for 25 embedded transactions it never
+ * looked at. It is 1.7 seconds now. The loading state is doing real work, so
+ * it is built to be read rather than to fill a gap nobody notices.
  */
 export function SurveyForm({ placeholder }: { placeholder: string }) {
   const router = useRouter();

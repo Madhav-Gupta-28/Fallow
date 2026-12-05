@@ -44,11 +44,30 @@ export async function detectWith(probe: Probe, rawId: string): Promise<Detection
   // and an account would be misclassified rather than the scan refused. So
   // these are awaited together with Promise.all, which rejects on the first
   // real error, and not with allSettled, which would swallow it.
+  /*
+   * `transactions=false` on the account probe, and it is not cosmetic.
+   *
+   * `/accounts/{id}` embeds the account's 25 most recent transactions, with
+   * full transfer lists, in a response this function reads four fields of.
+   * Measured against mainnet: `/accounts/0.0.98` is 21,716 bytes and takes
+   * 7.29s, and the same read with `transactions=false` is 937 bytes and
+   * 0.45s. Nothing in this codebase has ever read that array. Since the four
+   * probes run together, the slowest one is what detection costs, so a
+   * well-known account made every scan of it wait seven seconds before any
+   * of the real work began.
+   *
+   * The parameter is valid on `/accounts/{id}` and a 400 on the `/accounts`
+   * list — those two were conflated in a comment on the snapshot read, which
+   * is why this was left on the table. Verified on both: the list answers 400
+   * "Unknown query parameter: transactions", and the single-account form
+   * answers 200 with `balance` and `staked_node_id` intact, for plain ids and
+   * for 0x addresses alike.
+   */
   const [contract, token, topic, account] = await Promise.all([
     probe(`/contracts/${id}`),
     probe(`/tokens/${id}`),
     probe(`/topics/${id}`),
-    probe(`/accounts/${id}`),
+    probe(`/accounts/${id}?transactions=false`),
   ]);
   const probes = 4;
 
@@ -83,7 +102,9 @@ export async function detect(client: MirrorClient, rawId: string): Promise<Detec
   let id = rawId.trim();
 
   if (EVM_ADDRESS_REGEX.test(id)) {
-    const acct = await client.get<{ account?: string }>(`/accounts/${id}`);
+    const acct = await client.get<{ account?: string }>(
+      `/accounts/${id}?transactions=false`,
+    );
     if (!acct?.account) throw new BadId(rawId);
     id = acct.account;
   }

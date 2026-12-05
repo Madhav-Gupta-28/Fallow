@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import {
-  activeWatches, findWatchSales, replayTopic, tinybarFromEnv, watchesAlreadyRecorded,
-  DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+  activeWatches, findWatchSales, replayTopic, scheduleWatchTerms, tinybarFromEnv,
+  watchesAlreadyRecorded, DEFAULT_WATCH_TINYBAR,
 } from "@fallow/agent";
 import { MAINNET_MIRROR, MirrorClient, networkFromChain } from "@fallow/mirror";
 import { rewardCap } from "@fallow/core";
@@ -113,13 +113,6 @@ async function readWatches() {
     }
 
     const rows = new Map<string, Row>();
-    /** The latest expiry the topic carries per target, extended or not. */
-    const standing = new Map<string, number>();
-    for (const { record } of replay.records) {
-      if (record.type !== "WATCH") continue;
-      const e = Number(record.expires);
-      if (Number.isFinite(e)) standing.set(record.target, Math.max(standing.get(record.target) ?? 0, e));
-    }
     for (const w of live.values()) {
       rows.set(w.target, {
         target: w.target,
@@ -138,22 +131,17 @@ async function readWatches() {
         watchesAlreadyRecorded(replay.records),
       );
       /*
-       * The same term arithmetic the agent will use when it writes these.
-       *
-       * A term starts where the standing one ends, so a second purchase adds
-       * thirty days instead of resetting them. Computing it any other way
-       * here would show a figure the record then contradicts, which is the
-       * disagreement this whole change exists to remove — one source for what
-       * was bought, read by both sides.
+       * The same term arithmetic the agent will use when it writes these, by
+       * calling the same function. A figure this page predicts and the record
+       * then contradicts is the disagreement the whole change exists to
+       * remove, so there is one scheduler and both sides read it.
        */
-      for (const sale of [...unacknowledged].sort((a, b) => a.paidAt - b.paidAt)) {
-        const expires = Math.max(standing.get(sale.target) ?? 0, sale.paidAt) + WATCH_TERM_SECONDS;
-        standing.set(sale.target, expires);
-        if (expires <= now) continue;
+      for (const sale of scheduleWatchTerms(replay.records, unacknowledged)) {
+        if (sale.expires <= now) continue;
         rows.set(sale.target, {
           target: sale.target,
           payer: sale.payer,
-          daysLeft: Math.max(0, Math.round((expires - now) / 86_400)),
+          daysLeft: Math.max(0, Math.round((sale.expires - now) / 86_400)),
           pending: true,
         });
         pending += 1;

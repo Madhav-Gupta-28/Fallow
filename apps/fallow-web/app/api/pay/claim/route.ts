@@ -1,7 +1,7 @@
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
 import {
-  tinybarFromEnv, watchSaleFrom, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR,
-  WATCH_TERM_SECONDS,
+  memoOf, readInstruction, tinybarFromEnv, watchSaleFrom,
+  DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
 } from "@fallow/agent";
 import { runScan, ScanFailed } from "@/lib/scan";
 
@@ -57,9 +57,6 @@ type MirrorTx = {
   memo_base64?: string | null;
   transfers?: { account?: string; amount?: number | string }[];
 };
-
-/** What a payment says it was for, when it says anything. */
-const BOUGHT = /^fallow:(scan|watch):(\d{1,10}\.\d{1,10}\.\d{1,10})$/;
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -233,18 +230,16 @@ export async function GET(req: Request) {
    * wrong in the other direction would charge somebody twice for the account
    * they are already paying to have watched.
    */
-  const memo = paid.memo_base64
-    ? Buffer.from(paid.memo_base64, "base64").toString("utf8").trim()
-    : "";
-  const bought = BOUGHT.exec(memo);
-  if (bought && bought[2] !== id) {
+  const memo = memoOf(paid);
+  const bought = readInstruction(memo);
+  if (bought && bought.target !== id) {
     return json(
       {
         error: "wrong-id",
         message:
-          `that payment bought ${bought[2]} and this request asks for ${id}. ` +
+          `that payment bought ${bought.target} and this request asks for ${id}. ` +
           "A payment names what it is for in its memo, and it buys that and nothing else.",
-        bought: bought[2],
+        bought: bought.target,
         asked: id,
       },
       402,

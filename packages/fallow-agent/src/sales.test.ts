@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  tinybarFromEnv, watchSaleFrom, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR,
+  memoOf, readInstruction, scheduleWatchTerms, standingExpiries, tinybarFromEnv,
+  watchSaleFrom, writeInstruction, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR,
   WATCH_TERM_SECONDS,
 } from "./sales.ts";
 
@@ -226,4 +227,119 @@ test("the two default prices differ, or the amount cannot say which product it i
     "identical prices are what made an EVM watch payment indistinguishable from a reading",
   );
   assert.ok(DEFAULT_WATCH_TINYBAR > DEFAULT_SCAN_TINYBAR, "the watch is the dearer of the two");
+});
+
+test("the memo written is the memo read, for every product and id shape", () => {
+  // These used to be two strings in two files: the transaction was built in
+  // the web app and parsed in the agent. An id of the wrong shape produced a
+  // memo the anchored parser could not match, so the payment went through and
+  // bought nothing, with nothing anywhere reporting a fault.
+  for (const product of ["scan", "watch"] as const) {
+    for (const target of ["0.0.2", "0.0.8428337", "0.0.10890485", "1.2.3", "0.0.9999999999"]) {
+      const memo = writeInstruction(product, target);
+      assert.deepEqual(readInstruction(memo), { product, target }, memo);
+      assert.ok(Buffer.byteLength(memo, "utf8") <= 100, `${memo} fits a Hedera memo`);
+    }
+  }
+});
+
+test("a memo that cannot be read cannot be written", () => {
+  for (const bad of ["", " ", "0.0", "0.0.x", "not-an-id", "0.0.8428337 ", "0x1234",
+                     "0.0.-1", "0.0.8428337:extra", "00000000000.0.1"]) {
+    assert.throws(() => writeInstruction("watch", bad), /not a Hedera id/, JSON.stringify(bad));
+  }
+});
+
+test("reading a memo forgives surrounding space and nothing else", () => {
+  assert.deepEqual(readInstruction("  fallow:watch:0.0.2  "), { product: "watch", target: "0.0.2" });
+  for (const bad of [null, undefined, "", "fallow:watch", "fallow:watch:",
+                     "please fallow:watch:0.0.2", "fallow:watch:0.0.2:x",
+                     "FALLOW:WATCH:0.0.2", "fallow:lease:0.0.2",
+                     "fallow:watch:0.0.2\nfallow:watch:0.0.3"]) {
+    assert.equal(readInstruction(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("a memo read off a mirror-node transaction is decoded, not guessed", () => {
+  assert.equal(memoOf({ memo_base64: b64("fallow:watch:0.0.2") }), "fallow:watch:0.0.2");
+  assert.equal(memoOf({ memo_base64: b64("  padded  ") }), "padded");
+  assert.equal(memoOf({ memo_base64: null }), "");
+  assert.equal(memoOf({}), "");
+});
+
+const stamped = (r: object) => ({
+  sequenceNumber: 1,
+  consensusTimestamp: "1796470562.466261410",
+  runningHash: "",
+  record: r,
+}) as never;
+
+const watchRec = (target: string, expires: number) =>
+  stamped({ type: "WATCH", ts: "1", target, payer: target, expires: String(expires), txId: "t" });
+
+const sale = (target: string, paidAt: number, txId: string) => ({
+  target, payer: target, txId, paidAt, tinybar: WATCH, boundBy: "amount" as const,
+});
+
+test("control: a first purchase runs thirty days from the payment", () => {
+  const [s] = scheduleWatchTerms([], [sale("0.0.2", 1_000_000, "a")]);
+  assert.equal(s?.expires, 1_000_000 + WATCH_TERM_SECONDS);
+});
+
+test("a second purchase adds thirty days, it does not reset them", () => {
+  // The bug: expires was always paidAt + 30 days and activeWatches keeps the
+  // latest, so buying again the next day bought ONE extra day.
+  const day = 86_400;
+  const standing = watchRec("0.0.2", 1_000_000 + WATCH_TERM_SECONDS);
+  const [s] = scheduleWatchTerms([standing], [sale("0.0.2", 1_000_000 + day, "b")]);
+  assert.equal(
+    s?.expires,
+    1_000_000 + WATCH_TERM_SECONDS * 2,
+    "two payments must buy sixty days, not thirty-one",
+  );
+});
+
+test("two unacknowledged purchases in one pass stack on each other", () => {
+  const day = 86_400;
+  const out = scheduleWatchTerms([], [
+    sale("0.0.2", 2_000_000, "b"),
+    sale("0.0.2", 1_000_000, "a"),
+  ]);
+  // Oldest first, whatever order they arrived in.
+  assert.deepEqual(out.map((x) => x.txId), ["a", "b"]);
+  assert.equal(out[0]?.expires, 1_000_000 + WATCH_TERM_SECONDS);
+  assert.equal(out[1]?.expires, 1_000_000 + WATCH_TERM_SECONDS * 2, "not 2,000,000 + 30 days");
+  assert.ok(out[1]!.expires > out[0]!.expires + day);
+});
+
+test("an expired watch does not hold a new term back", () => {
+  const longAgo = watchRec("0.0.2", 500_000);
+  const [s] = scheduleWatchTerms([longAgo], [sale("0.0.2", 1_000_000, "a")]);
+  assert.equal(
+    s?.expires,
+    1_000_000 + WATCH_TERM_SECONDS,
+    "a lapsed term is behind the payment, so the payment is the start",
+  );
+});
+
+test("different accounts do not stack on one another", () => {
+  const out = scheduleWatchTerms([watchRec("0.0.2", 9_000_000)], [
+    sale("0.0.3", 1_000_000, "a"),
+  ]);
+  assert.equal(out[0]?.expires, 1_000_000 + WATCH_TERM_SECONDS);
+});
+
+test("standingExpiries keeps the latest expiry per target and ignores the rest", () => {
+  const m = standingExpiries([
+    watchRec("0.0.2", 100),
+    watchRec("0.0.2", 900),
+    watchRec("0.0.2", 500),
+    watchRec("0.0.3", 300),
+    stamped({ type: "WATCH", ts: "1", target: "0.0.4", payer: "p", expires: "nonsense", txId: "t" }),
+    stamped({ type: "BATCH", ts: "1", root: "r", count: 1, algo: "sha384-merkle-v1" }),
+  ]);
+  assert.equal(m.get("0.0.2"), 900);
+  assert.equal(m.get("0.0.3"), 300);
+  assert.equal(m.get("0.0.4"), undefined, "an unparseable expiry is not a standing term");
+  assert.equal(m.size, 2);
 });

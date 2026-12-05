@@ -51,9 +51,25 @@ export function loadNetwork(name = "network"): {
  */
 export function fixtureProbe(fx: Fixture): Probe {
   return async (path: string) => {
-    if (!(path in fx.responses)) {
-      throw new Error(`fixture ${fx.id} has no recorded response for ${path}`);
-    }
-    return fx.responses[path] ?? null;
+    if (path in fx.responses) return fx.responses[path] ?? null;
+
+    /*
+     * A recorded response answers for the same path with a different query.
+     *
+     * A fixture records what the mirror node said about an id. The query
+     * string on an existence probe is a transport choice — `transactions=false`
+     * strips an embedded array nothing reads — and it does not change which
+     * entity answered, so re-recording fifteen fixtures to add that parameter
+     * would be recording the same facts twice.
+     *
+     * This stays strict about the path itself, so a genuinely new endpoint
+     * still fails loudly rather than reading as "this id is not an account".
+     * Which parameters `detect` actually sends is pinned by its own test,
+     * where that belongs, rather than implied by every fixture.
+     */
+    const bare = path.split("?")[0]!;
+    if (bare !== path && bare in fx.responses) return fx.responses[bare] ?? null;
+
+    throw new Error(`fixture ${fx.id} has no recorded response for ${path}`);
   };
 }

@@ -79,8 +79,64 @@ type Tx = {
   transfers?: { account?: string; amount?: number | string }[];
 };
 
+/** What a payment's memo says it bought, when it says anything. */
+export type Instruction = {
+  readonly product: "scan" | "watch";
+  /** The account the purchase is for, which need not be the payer's. */
+  readonly target: string;
+};
+
 /** `fallow:<product>:<account>`, anchored — a memo that nearly matches does not. */
 const INSTRUCTION = /^fallow:(scan|watch):(\d{1,10}\.\d{1,10}\.\d{1,10})$/;
+
+/** A plain Hedera id. Anything else in a memo is a memo the parser will not match. */
+const ID = /^\d{1,10}\.\d{1,10}\.\d{1,10}$/;
+
+/**
+ * Write the memo a payment should carry.
+ *
+ * Paired with `readInstruction` and tested as a round trip, because the two
+ * used to live in different files — the transaction was built in the web app
+ * and parsed in the agent, each with its own string. An id of the wrong shape
+ * once produced a memo the anchored parser could not match, so the payment
+ * went through and bought nothing with no error anywhere to say why. Building
+ * it here means a memo that cannot be read cannot be written either.
+ *
+ * Hedera caps a memo at 100 bytes, which is checked rather than assumed.
+ */
+export function writeInstruction(product: "scan" | "watch", target: string): string {
+  if (!ID.test(target)) {
+    throw new Error(
+      `${JSON.stringify(target)} is not a Hedera id, and the memo is what tells Fallow ` +
+        "what the payment bought",
+    );
+  }
+  const memo = `fallow:${product}:${target}`;
+  if (Buffer.byteLength(memo, "utf8") > 100) {
+    throw new Error(`a Hedera memo is capped at 100 bytes and ${JSON.stringify(memo)} is longer`);
+  }
+  return memo;
+}
+
+/**
+ * Read what a memo says was bought, or `null` if it says nothing we agreed on.
+ *
+ * Surrounding whitespace is trimmed, because a wallet may add it and the
+ * buyer did not intend it. Nothing else is forgiven: the pattern is anchored,
+ * so a memo that merely *contains* an instruction does not carry one. A
+ * payment is money, and guessing at a near-miss is how the wrong account gets
+ * watched.
+ */
+export function readInstruction(memo: string | null | undefined): Instruction | null {
+  const m = INSTRUCTION.exec((memo ?? "").trim());
+  if (!m) return null;
+  return { product: m[1] as "scan" | "watch", target: m[2]! };
+}
+
+/** A transaction's memo, decoded from the base64 the mirror node returns. */
+export function memoOf(t: { memo_base64?: string | null }): string {
+  return t.memo_base64 ? Buffer.from(t.memo_base64, "base64").toString("utf8").trim() : "";
+}
 
 const tinybar = (v: number | string) => BigInt(Math.trunc(Number(v)));
 
@@ -135,8 +191,7 @@ export function watchSaleFrom(
   const paidAt = Math.floor(Number(String(t.consensus_timestamp ?? "0").split(".")[0]));
   if (!Number.isFinite(paidAt) || paidAt <= 0) return null;
 
-  const memo = t.memo_base64 ? Buffer.from(t.memo_base64, "base64").toString("utf8").trim() : "";
-  const said = INSTRUCTION.exec(memo);
+  const said = readInstruction(memoOf(t));
 
   /*
    * A memo that names a product is the last word on which product it was.
@@ -147,9 +202,9 @@ export function watchSaleFrom(
    * answer.
    */
   if (said) {
-    if (said[1] !== "watch") return null;
+    if (said.product !== "watch") return null;
     if (credit < watchTinybar) return null;
-    return { target: said[2]!, payer, txId, paidAt, tinybar: credit, boundBy: "memo" };
+    return { target: said.target, payer, txId, paidAt, tinybar: credit, boundBy: "memo" };
   }
 
   /*
@@ -206,6 +261,56 @@ export async function findWatchSales(
 
 /** How long one purchase is owed checks for. */
 export const WATCH_TERM_SECONDS = 30 * 86_400;
+
+/** The latest expiry the topic carries for each target. */
+export function standingExpiries(
+  records: readonly StampedRecord[],
+): ReadonlyMap<string, number> {
+  const standing = new Map<string, number>();
+  for (const { record } of records) {
+    if (record.type !== "WATCH") continue;
+    const expires = Number(record.expires);
+    if (!Number.isFinite(expires)) continue;
+    standing.set(record.target, Math.max(standing.get(record.target) ?? 0, expires));
+  }
+  return standing;
+}
+
+/** A purchase with the term it is owed, once stacking is taken into account. */
+export type ScheduledWatch = WatchSale & { readonly expires: number };
+
+/**
+ * Give each unacknowledged purchase its term, stacking rather than resetting.
+ *
+ * `expires` used to be `paidAt + thirty days` unconditionally, and
+ * `activeWatches` keeps the latest expiry per target — so somebody who bought
+ * on Monday and again on Tuesday got thirty-one days of checks for two
+ * payments. The buyer is watched either way and has to be counting to notice,
+ * which is what made it survive: the same shape as the bug this module exists
+ * to fix, only quieter.
+ *
+ * A term therefore starts where the standing one ends, and starts at the
+ * payment only when there is nothing to extend. Both callers read this —
+ * the key-holding agent to decide what to write, the website to show what is
+ * owed before it is written — because a figure the page predicts and the
+ * record then contradicts is the same disagreement in a new place.
+ *
+ * Oldest purchase first, so consecutive terms are assigned in the order they
+ * were bought rather than in whatever order the mirror node returned them.
+ */
+export function scheduleWatchTerms(
+  records: readonly StampedRecord[],
+  sales: readonly WatchSale[],
+): ScheduledWatch[] {
+  const standing = new Map(standingExpiries(records));
+  const out: ScheduledWatch[] = [];
+  for (const sale of [...sales].sort((a, b) => a.paidAt - b.paidAt)) {
+    const expires = Math.max(standing.get(sale.target) ?? 0, sale.paidAt) + WATCH_TERM_SECONDS;
+    standing.set(sale.target, expires);
+    out.push({ ...sale, expires });
+  }
+  return out;
+}
 
 /** The price of a reading, when nothing has said otherwise. */
 export const DEFAULT_SCAN_TINYBAR = 19_158_557n;

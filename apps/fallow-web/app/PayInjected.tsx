@@ -35,7 +35,7 @@ type Phase =
   | { readonly s: "resolved"; readonly target: string }
   | { readonly s: "switching" }
   | { readonly s: "paying"; readonly hbar: string }
-  | { readonly s: "settling"; readonly hash: string }
+  | { readonly s: "settling"; readonly hash: string; readonly since: number }
   | {
       readonly s: "done";
       readonly hash: string;
@@ -46,6 +46,74 @@ type Phase =
   | { readonly s: "error"; readonly why: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * How long to wait before each attempt at claiming, in milliseconds.
+ *
+ * This was a flat 2,000ms fifteen times, and the shape now comes from a
+ * measurement rather than a guess. Sampled against mainnet over 72 seconds,
+ * eighteen times, the public mirror node trails consensus by:
+ *
+ *                        min     p50     p90     max
+ *   /transactions        3.7s    5.2s    7.7s    7.8s
+ *   /contracts/results   5.6s   10.7s   16.3s   17.9s
+ *
+ * `/contracts/results` is the one that matters: an EVM transaction hash has
+ * to be resolved through it before the Hedera transaction can be read at all.
+ * So an EVM payment is *unconfirmable* for a median of about eleven seconds
+ * after the wallet submits it, however fast the page, the wallet or the
+ * JSON-RPC relay are. That floor belongs to Hedera's indexing pipeline and
+ * nothing here can remove it — what it can do is stop adding to it.
+ *
+ * Hence: loose below 5.5s, where the answer cannot exist yet; dense from
+ * 5.5s to 18.8s, which covers everything up to the measured maximum, so a
+ * payment indexed at 10.8s is reported within about 700ms rather than
+ * whenever the next 2-second tick came round; then a widening tail. 28
+ * attempts over roughly 43 seconds, against 15 over 30 — and the old window
+ * only just cleared a floor it did not know was there.
+ *
+ * A payment is real whether or not this page is still watching, so the
+ * message at the end says what to do rather than implying the money is gone.
+ */
+const BACKOFF_MS: readonly number[] = [
+  // 0 -> 5.5s: below the minimum ever observed. Three cheap looks in case
+  // the mirror node is having a good day.
+  2000, 2000, 1500,
+  // 5.5s -> 18.8s: where it actually lands, sampled every 700ms.
+  700, 700, 700, 700, 700, 700, 700, 700, 700, 700,
+  700, 700, 700, 700, 700, 700, 700, 700, 700,
+  // the tail, widening, for a bad minute.
+  1500, 2000, 3000, 4000, 6000, 8000,
+];
+
+/**
+ * The wait after a payment is submitted, made legible.
+ *
+ * It said "sent — waiting for the chain…" and sat there for eleven seconds,
+ * which is indistinguishable from a page that has stopped. The wait is real
+ * and it has a known cause worth naming: Hedera reaches consensus in seconds,
+ * but an EVM transaction has to be resolved through the mirror node's
+ * `/contracts/results`, and that endpoint was measured trailing consensus by
+ * about eleven seconds. Saying so turns a hang into a queue.
+ *
+ * The clock is the only number here, and it is the one thing actually known.
+ */
+function Settling({ since }: { since: number }) {
+  const [tenths, setTenths] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setTenths(Math.floor((Date.now() - since) / 100)), 100);
+    return () => window.clearInterval(t);
+  }, [since]);
+  const s = (tenths / 10).toFixed(1);
+  return (
+    <>
+      paid — Hedera has it; waiting for the mirror node to index it ({s}s).{" "}
+      {tenths > 200
+        ? "Longer than the slowest reading we have measured. The payment is on the chain either way."
+        : "The mirror node trails consensus by about eleven seconds; this is that wait."}
+    </>
+  );
+}
 
 export function PayInjected({
   id, product, label,
@@ -147,8 +215,9 @@ export function PayInjected({
         // The mirror node trails consensus, and an EVM transaction has to be
         // resolved through its contract result first, so "not there yet" is
         // expected at first and is not "not paid".
-        setPhase({ s: "settling", hash });
-        for (let attempt = 0; attempt < 15; attempt++) {
+        setPhase({ s: "settling", hash, since: Date.now() });
+        for (const wait of BACKOFF_MS) {
+          await sleep(wait);
           const r = await fetch(
             `/api/pay/claim?id=${encodeURIComponent(target)}` +
               `&tx=${encodeURIComponent(hash)}&product=${product}`,
@@ -168,11 +237,13 @@ export function PayInjected({
             setPhase({ s: "error", why: `${body?.message ?? "the claim was refused"} (paid: ${hash})` });
             return;
           }
-          await sleep(2000);
         }
         setPhase({
           s: "error",
-          why: `your payment ${hash} went through and the chain has not shown it yet — it will, and the claim keeps working for thirty minutes`,
+          why:
+            `your payment ${hash} went through and Hedera's mirror node has not indexed it yet. ` +
+            "Nothing is lost: the payment is on the chain, and the claim keeps working for " +
+            "thirty minutes — reload and it will go through.",
         });
       } catch (err) {
         setPhase({
@@ -226,7 +297,7 @@ export function PayInjected({
           {phase.s === "resolved" && `that address is ${phase.target} on Hedera…`}
           {phase.s === "switching" && "switching to Hedera mainnet…"}
           {phase.s === "paying" && `approve ${phase.hbar} HBAR in your wallet…`}
-          {phase.s === "settling" && "sent — waiting for the chain…"}
+          {phase.s === "settling" && <Settling since={phase.since} />}
         </p>
       )}
 

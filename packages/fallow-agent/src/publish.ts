@@ -158,6 +158,50 @@ const SETUP_TRANSACTION_TYPES: ReadonlySet<string> = new Set([
   "CRYPTOCREATEACCOUNT",
 ]);
 
+/**
+ * One transaction the agent was party to, as the chain shows it.
+ *
+ * Collected while the cost reconciliation walks the history, rather than by a
+ * third pass over the same thousand records: the walk already reads every
+ * field this needs and was discarding all of them, keeping only the sums.
+ *
+ * `netTinybar` is signed, and it is the agent's net movement in the transfer
+ * list — not `charged_tx_fee`. That distinction is the one the reconciler
+ * exists for: when this agent buys something over x402 the facilitator is the
+ * payer of record, so the fee field names somebody else and the agent appears
+ * only as a debit. A table built on the fee field would show three mainnet
+ * purchases as nothing at all.
+ */
+export type LedgerLine = {
+  readonly transactionId: string;
+  readonly consensusTimestamp: string;
+  /** The mirror node's own name for the type, e.g. CRYPTOTRANSFER. */
+  readonly kind: string;
+  /** Signed: positive arrived, negative left. */
+  readonly netTinybar: bigint;
+  /**
+   * What this transaction contributed to `spentTinybar`. Never negative.
+   *
+   * Not the same as `-netTinybar`, and the difference is the point. Money
+   * that left this account and landed in another account we have declared as
+   * ours was moved, not spent, so it is netted out of the cost — and a column
+   * of net movements therefore does not add up to the total the page prints.
+   * This one does, exactly, which is what makes "add it up yourself" a real
+   * invitation rather than a figure of speech.
+   */
+  readonly countedTinybar: bigint;
+  /** The largest counterparty leg, or null when the agent moved alone. */
+  readonly counterparty: string | null;
+  /** True when that counterparty is an account we have declared as ours. */
+  readonly counterpartyIsSelf: boolean;
+  /**
+   * How the reconciliation treated it:
+   * `in` money arrived · `setup` one-off cost · `operating` recurring cost ·
+   * `moved` left the account but landed in one of ours · `none` net zero.
+   */
+  readonly treatedAs: "in" | "setup" | "operating" | "moved" | "none";
+};
+
 export type CostReconciliation = {
   /** What the chain says the agent has actually spent, in tinybar. */
   readonly spentTinybar: bigint;
@@ -177,6 +221,13 @@ export type CostReconciliation = {
   readonly transactions: number;
   /** True when the page bound was hit, so `spentTinybar` is a floor. */
   readonly truncated: boolean;
+  /**
+   * Every transaction the walk saw, newest first, so the sums above can be
+   * added up by hand. Child transactions are excluded for the same reason
+   * they are excluded from the sums: a child is already inside its parent's
+   * transfer list, so listing both would show the same movement twice.
+   */
+  readonly lines: readonly LedgerLine[];
 };
 
 /**
@@ -206,10 +257,13 @@ export async function reconcileCosts(
   const { items, truncated } = await mirror.paginate<{
     charged_tx_fee?: number | string;
     transaction_id?: string;
+    consensus_timestamp?: string;
     nonce?: number;
     name?: string;
     transfers?: { account?: string; amount?: number | string }[];
   }>(`/transactions?account.id=${agentAccount}&limit=100&order=desc`, "transactions", maxPages);
+
+  const lines: LedgerLine[] = [];
 
   let spent = 0n;
   let setup = 0n;
@@ -258,17 +312,70 @@ export async function reconcileCosts(
         if (amt > 0n) toOurselves += amt;
       }
     }
-    if (net >= 0n) continue;
+    /*
+     * The counterparty: the biggest leg that is not ours.
+     *
+     * "Biggest" by absolute size, because the interesting other side of a
+     * payment is the account that paid or was paid, not the node that took
+     * forty thousand tinybar of fee. Null when there is no such leg, which
+     * happens when the agent only paid a fee — publishing a record, for
+     * instance, moves money to 0.0.98 and 0.0.800 and nowhere else.
+     */
+    let counterparty: string | null = null;
+    let biggest = 0n;
+    for (const x of t.transfers ?? []) {
+      const acct = x.account ?? "";
+      if (!acct || acct === agentAccount) continue;
+      if (acct === "0.0.98" || acct === "0.0.800" || acct === "0.0.801" || acct === "0.0.802") continue;
+      const size = tinybar(x.amount ?? 0) < 0n ? -tinybar(x.amount ?? 0) : tinybar(x.amount ?? 0);
+      if (size > biggest) {
+        biggest = size;
+        counterparty = acct;
+      }
+    }
+
+    const line = (
+      treatedAs: LedgerLine["treatedAs"],
+      countedTinybar = 0n,
+    ): LedgerLine => ({
+      transactionId: String(t.transaction_id ?? ""),
+      consensusTimestamp: String(t.consensus_timestamp ?? ""),
+      kind: String(t.name ?? ""),
+      netTinybar: net,
+      countedTinybar,
+      counterparty,
+      counterpartyIsSelf: counterparty !== null && selfAccounts.has(counterparty),
+      treatedAs,
+    });
+
+    if (net > 0n) {
+      // Money arrived. Reconciled as revenue elsewhere; listed here so the
+      // table is the whole history and not only the half that cost something.
+      lines.push(line("in"));
+      continue;
+    }
+    if (net === 0n) {
+      lines.push(line("none"));
+      continue;
+    }
 
     const out = -net - toOurselves > 0n ? -net - toOurselves : 0n;
-    if (out === 0n) continue;
+    if (out === 0n) {
+      // It left the account and landed in one of ours, so it was moved, not
+      // spent. Shown as that rather than omitted, because a transaction
+      // missing from a complete list is the thing a reader cannot check.
+      lines.push(line("moved"));
+      continue;
+    }
     spent += out;
     counted++;
     if (SETUP_TRANSACTION_TYPES.has(t.name ?? "")) {
       setup += out;
       setupCounted++;
+      lines.push(line("setup", out));
     } else {
       operating += out;
+      lines.push(line("operating", out));
     }
   }
 
@@ -301,6 +408,7 @@ export async function reconcileCosts(
     overbookedTinybar: overbooked,
     transactions: counted,
     truncated,
+    lines,
   };
 }
 

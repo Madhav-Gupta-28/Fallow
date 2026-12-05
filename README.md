@@ -104,8 +104,17 @@ curl -s localhost:3000/api/scan/0.0.8428337 | jq '.blueprint.annualUsd, .read'
 ```
 
 Measured against mainnet: a cold scan of an account is 13 GET requests to Hedera's public
-mirror node and answers in about 2 seconds. Nothing is written, so a scan of an id you do
-not own is exactly as valid as a scan of one you do.
+mirror node, and six accounts never surveyed before answered in 0.68s to 0.93s. Nothing is
+written, so a scan of an id you do not own is exactly as valid as a scan of one you do.
+
+That figure used to be far worse for exactly the accounts a judge is most likely to paste.
+Detection probed `/accounts/{id}` with no query string, and that endpoint embeds the account's
+25 most recent transactions with their full transfer lists — a field nothing in this codebase
+has ever read. For `0.0.98` the response was 21,716 bytes and took 7.29 seconds, against 937
+bytes and 0.45 seconds with `transactions=false`; the four detection probes run together, so
+the slowest one was what every survey cost. `/scan/0.0.98` took **41 seconds** and now takes
+1.7. The parameter is valid on `/accounts/{id}` and a 400 on the `/accounts` list, and a
+comment in the snapshot reader had conflated the two, which is why it sat there.
 
 ## Status
 
@@ -265,7 +274,7 @@ them to a real contract). The rule now lives in exactly one place,
 the two cannot disagree about what somebody bought.
 
 ```bash
-pnpm test   # → 145 pass, 14 of them on that one rule
+pnpm test   # → 163 pass, 14 of them on that one rule
 ```
 
 The subscription then lives on the topic as a `WATCH` record — target, payer, expiry and the
@@ -316,7 +325,7 @@ Nine checks, none of which requires trusting this repository. Each one is a comm
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
 | The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
-| The tests run with no network and no key | `pnpm install && pnpm test` → 145 pass |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 163 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 | Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
 | A subscription exists and is checked | `curl -s https://fallow-hedera.vercel.app/api/watch \| jq '{watches, lastPass}'` |

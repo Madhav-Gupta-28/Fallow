@@ -85,7 +85,11 @@ function accountRoutes(extra: Record<string, Reply> = {}): Record<string, Reply>
       status: 200,
       body: { current_rate: { cent_equivalent: 153134, hbar_equivalent: 30000 }, timestamp: "1796313657.620599104" },
     },
-    [`/accounts/${id}?limit=1`]: { status: 200, body: ACCOUNT },
+    // The exact path matters: the account read asks for `transactions=false`,
+    // because /accounts/{id} otherwise embeds 25 transactions with their full
+    // transfer lists and nothing here reads them. Measured on mainnet, that
+    // is 7.29s against 0.45s for a well-known account.
+    [`/accounts/${id}?transactions=false`]: { status: 200, body: ACCOUNT },
     [`/accounts/${id}/rewards?limit=5&order=desc`]: { status: 200, body: { rewards: [] } },
     [`/accounts/${id}/tokens?limit=25`]: { status: 200, body: { tokens: [REAL_ASSOCIATION], links: { next: null } } },
     [`/accounts/${id}/allowances/crypto?limit=25`]: { status: 200, body: { allowances: [] } },

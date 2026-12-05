@@ -1,7 +1,6 @@
-import { MAINNET_MIRROR, MirrorClient, TESTNET_MIRROR } from "@fallow/mirror";
 import { isCosted, submitNodeAccounts, type Finding } from "@fallow/core";
 import { encodeFor } from "@fallow/tx";
-import { runScan, ScanFailed } from "@/lib/scan";
+import { readNetwork, runScan, ScanFailed } from "@/lib/scan";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +26,6 @@ export const dynamic = "force-dynamic";
  */
 
 const NETWORK = (process.env["HEDERA_NETWORK"] ?? "testnet") === "mainnet" ? "mainnet" : "testnet";
-const MIRROR = process.env["FALLOW_MIRROR"] ?? (NETWORK === "mainnet" ? MAINNET_MIRROR : TESTNET_MIRROR);
 
 const json = (b: unknown, status = 200) =>
   Response.json(b, { status, headers: { "cache-control": "no-store" } });
@@ -36,6 +34,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const asked = decodeURIComponent(id);
   const wanted = new URL(req.url).searchParams.get("finding");
+
+  /*
+   * The address book is asked for beside the survey, not after it.
+   *
+   * These are independent questions — what this account has elected, and
+   * which nodes a transaction may be submitted to — and they used to run one
+   * after the other, so a click on "Build the fix" paid for both in series.
+   * It is also the same cached read the survey itself uses now, instead of a
+   * second MirrorClient with an empty cache.
+   *
+   * Parked with a no-op catch and re-awaited below: an address-book read that
+   * fails before the survey finishes would otherwise be an unhandled
+   * rejection, which is fatal in Node.
+   */
+  const netPromise = readNetwork();
+  netPromise.catch(() => {});
 
   let blueprint;
   try {
@@ -68,13 +82,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     );
   }
 
-  const mirror = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
   let nodeAccountIds: string[];
   try {
     // Read from the live address book. A constant here once included 0.0.5,
     // which belonged to a node that no longer exists.
-    const net = await import("@fallow/mirror").then((m) => m.networkFromChain(mirror));
-    nodeAccountIds = submitNodeAccounts(net);
+    nodeAccountIds = submitNodeAccounts(await netPromise);
   } catch (err) {
     return json(
       { asked, error: "upstream", message: err instanceof Error ? err.message : String(err) },

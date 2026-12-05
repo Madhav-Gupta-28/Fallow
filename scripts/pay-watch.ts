@@ -1,6 +1,6 @@
 /** Buy a watch, from the buyer account, the way a customer would. */
 import { AccountId, Client, Hbar, PrivateKey, TransferTransaction } from "@hiero-ledger/sdk";
-import { tinybarFromEnv, DEFAULT_WATCH_TINYBAR } from "@fallow/agent";
+import { tinybarFromEnv, writeInstruction, DEFAULT_WATCH_TINYBAR } from "@fallow/agent";
 const target = process.argv[2]!;
 const from = process.env["FALLOW_BUYER_ACCOUNT"]!;
 const to = process.env["FALLOW_AGENT_ACCOUNT"]!;
@@ -14,7 +14,7 @@ try {
   const res = await new TransferTransaction()
     .addHbarTransfer(AccountId.fromString(from), amount.negated())
     .addHbarTransfer(AccountId.fromString(to), amount)
-    .setTransactionMemo(`fallow:watch:${target}`)
+    .setTransactionMemo(writeInstruction("watch", target))
     .execute(client);
   const r = await res.getReceipt(client);
   console.log(`paid ${amount.toString()} for a watch on ${target}: ${r.status.toString()}`);

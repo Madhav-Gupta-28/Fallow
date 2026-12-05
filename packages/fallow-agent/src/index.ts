@@ -12,7 +12,8 @@ export {
 export { replayTopic, type Replay } from "./replay.ts";
 export {
   reconcileCosts, reconcileRevenue,
-  type CostReconciliation, type RevenueLine, type RevenueReconciliation,
+  type CostReconciliation, type LedgerLine, type RevenueLine,
+  type RevenueReconciliation,
 } from "./publish.ts";
 export {
   scanForReceipts, type ReceiptScan, type Settleable,
@@ -38,7 +39,8 @@ export {
   type Alert, type AlertKind, type Observation, type Pass,
 } from "./watch.ts";
 export {
-  creditTo, findWatchSales, payerOf, tinybarFromEnv, watchesAlreadyRecorded,
-  watchSaleFrom, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
-  type WatchSale,
+  creditTo, findWatchSales, memoOf, payerOf, readInstruction, scheduleWatchTerms,
+  standingExpiries, tinybarFromEnv, watchesAlreadyRecorded, watchSaleFrom,
+  writeInstruction, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+  type Instruction, type ScheduledWatch, type WatchSale,
 } from "./sales.ts";

@@ -54,6 +54,20 @@ async function network(mc: MirrorClient) {
 }
 
 /**
+ * The address book, from this cache, for callers outside a scan.
+ *
+ * `/api/fix` read it with `networkFromChain` on a MirrorClient of its own,
+ * which bypassed this cache entirely and paid for the node list and the
+ * exchange rate again — three requests — on every click of "Build the fix",
+ * and paid for them *after* the scan rather than beside it. Exporting the
+ * cached read is the whole fix: the figures are network-wide and identical
+ * for every caller, so there was never a reason for a second copy.
+ */
+export async function readNetwork(): Promise<Awaited<ReturnType<typeof networkFromChain>>> {
+  return network(new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 }));
+}
+
+/**
  * Scans, held for half a minute.
  *
  * The node list cache above already survives between invocations — a live

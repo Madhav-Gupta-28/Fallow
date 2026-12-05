@@ -1,6 +1,6 @@
 import {
-  activeWatches, findWatchSales, replayTopic, tinybarFromEnv, watchesAlreadyRecorded,
-  DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+  activeWatches, findWatchSales, replayTopic, scheduleWatchTerms, tinybarFromEnv,
+  watchesAlreadyRecorded, DEFAULT_WATCH_TINYBAR,
 } from "@fallow/agent";
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
 
@@ -72,14 +72,16 @@ export async function GET() {
     }[] = [];
     if (AGENT) {
       const recorded = watchesAlreadyRecorded(replay.records);
-      for (const sale of await findWatchSales(mc, AGENT, PRICE, recorded)) {
-        const expires = sale.paidAt + WATCH_TERM_SECONDS;
-        if (expires <= now) continue;
+      const sales = await findWatchSales(mc, AGENT, PRICE, recorded);
+      // Terms stack, and the arithmetic is the agent's own rather than a
+      // second copy of it: see scheduleWatchTerms.
+      for (const sale of scheduleWatchTerms(replay.records, sales)) {
+        if (sale.expires <= now) continue;
         pending.push({
           target: sale.target,
           payer: sale.payer,
-          expires: String(expires),
-          daysLeft: Math.max(0, Math.round((expires - now) / 86_400)),
+          expires: String(sale.expires),
+          daysLeft: Math.max(0, Math.round((sale.expires - now) / 86_400)),
           boughtWith: sale.txId,
           boundBy: sale.boundBy,
         });

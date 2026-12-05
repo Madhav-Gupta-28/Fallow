@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { readBooks } from "@/lib/books";
 import { Flow } from "./Flow";
+import { Ledger } from "./Ledger";
 import { Id } from "@/app/Hashscan";
 
 /*
@@ -284,7 +285,7 @@ export default async function BooksPage() {
         </section>
       )}
 
-      <section className="section">
+      <section className="section" id="declared">
         <p className="kicker">DECLARED</p>
         <h2 style={{ marginTop: "0.7rem" }}>Accounts we say are ours.</h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
@@ -325,6 +326,27 @@ export default async function BooksPage() {
           → <span className="num">.solvency.qualifications</span>
         </p>
       </section>
+
+      {/*
+        * The appendix: the rows the totals above are made of.
+        *
+        * Last on the page and collapsed, because it is evidence rather than
+        * argument — but on the page, because every other figure here invites
+        * the reader to check it and the arithmetic itself did not.
+        */}
+      {v.reconciliation && (
+        <section className="section">
+          <p className="kicker">APPENDIX · THE TRANSACTIONS THEMSELVES</p>
+          <h2 style={{ marginTop: "0.7rem", maxWidth: "24ch" }}>
+            Add it up <span className="hl">yourself</span>.
+          </h2>
+          <Ledger
+            lines={v.reconciliation.lines}
+            truncated={v.reconciliation.truncated}
+            spentTinybar={v.reconciliation.spentTinybar}
+          />
+        </section>
+      )}
     </main>
   );
 }

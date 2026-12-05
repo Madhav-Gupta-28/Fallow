@@ -161,3 +161,33 @@ test("the example account still looks the way the README says it does", () => {
   assert.ok(balanceTinybar / 100_000_000n > 17_000_000n);
   assert.ok(pending / 100_000_000n < 100n, "pending reward is nothing, which is the finding");
 });
+
+test("detection asks for the account without its embedded transactions", async () => {
+  // Pinned here rather than implied by every fixture. /accounts/{id} returns
+  // the 25 most recent transactions with full transfer lists, and this
+  // function reads four fields of the response. Measured on mainnet:
+  // /accounts/0.0.98 is 21,716 bytes and 7.29s; the same read with
+  // transactions=false is 937 bytes and 0.45s. The four probes run together,
+  // so the slowest one is what detection costs.
+  const asked: string[] = [];
+  const probe = async (path: string) => {
+    asked.push(path);
+    return path.startsWith("/accounts/") ? { account: "0.0.8428337" } : null;
+  };
+
+  const det = await detectWith(probe, "0.0.8428337");
+  assert.equal(det.kind, "account");
+  assert.deepEqual(asked.sort(), [
+    "/accounts/0.0.8428337?transactions=false",
+    "/contracts/0.0.8428337",
+    "/tokens/0.0.8428337",
+    "/topics/0.0.8428337",
+  ]);
+  // `transactions=false` is valid on /accounts/{id} and a 400 on the
+  // /accounts list — the two were conflated in a comment once, which is why
+  // this stayed on the table. Never put it on a list read.
+  assert.ok(
+    !asked.some((p) => p === "/accounts?transactions=false"),
+    "the parameter is a 400 on the list form",
+  );
+});

@@ -2,7 +2,7 @@ import {
   AccountId, Client, Hbar, TransactionId, TransferTransaction,
 } from "@hiero-ledger/sdk";
 import { decodePaymentRequiredHeader } from "@x402/core/http";
-import { tinybarFromEnv, DEFAULT_WATCH_TINYBAR } from "@fallow/agent";
+import { tinybarFromEnv, writeInstruction, DEFAULT_WATCH_TINYBAR } from "@fallow/agent";
 
 export const dynamic = "force-dynamic";
 
@@ -204,7 +204,7 @@ export async function POST(req: Request) {
      * a Hedera memo — and for those the amount carries the product instead;
      * see `@fallow/agent/sales` for the one definition of both.
      */
-    .setTransactionMemo(walletMode ? `fallow:${product}:${id}` : "")
+    .setTransactionMemo(walletMode ? writeInstruction(product, id) : "")
     .freeze();
 
   /*

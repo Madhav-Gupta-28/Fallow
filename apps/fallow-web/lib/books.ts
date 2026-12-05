@@ -95,6 +95,27 @@ export type Reconciliation = {
   readonly transactions: number;
   /** True when the page bound was hit, so `spentTinybar` is a floor. */
   readonly truncated: boolean;
+  /**
+   * Every transaction behind the sums above, newest first.
+   *
+   * The page prints totals, and a total is the one kind of figure a reader
+   * cannot check. This is the arithmetic laid out: each transaction the agent
+   * was party to, what moved, and how the reconciliation treated it, with a
+   * link to the record on HashScan so the row can be checked against the
+   * chain rather than against this page.
+   */
+  readonly lines: ReadonlyArray<{
+    transactionId: string;
+    consensusTimestamp: string;
+    kind: string;
+    /** Signed decimal string: positive arrived, negative left. */
+    netTinybar: string;
+    /** What this row contributed to `spentTinybar`. These sum to it exactly. */
+    countedTinybar: string;
+    counterparty: string | null;
+    counterpartyIsSelf: boolean;
+    treatedAs: "in" | "setup" | "operating" | "moved" | "none";
+  }>;
 };
 
 /**
@@ -329,6 +350,16 @@ async function computeBooks(): Promise<BooksView> {
         })),
         transactions: r.transactions,
         truncated: r.truncated,
+        lines: r.lines.map((l) => ({
+          transactionId: l.transactionId,
+          consensusTimestamp: l.consensusTimestamp,
+          kind: l.kind,
+          netTinybar: l.netTinybar.toString(),
+          countedTinybar: l.countedTinybar.toString(),
+          counterparty: l.counterparty,
+          counterpartyIsSelf: l.counterpartyIsSelf,
+          treatedAs: l.treatedAs,
+        })),
       };
     } catch {
       // A reconciliation that cannot be computed is left null and the page

@@ -10,8 +10,8 @@ import { Publisher, reconcileCosts, reconcileRevenue } from "@fallow/agent/publi
 import {
   activeWatches, blueprintDigest, decideSpend, findWatchSales, observe, reduceBooks,
   replayTopic, runPass, sustainability, orderingProblems, measuredUnitCost,
-  scanForReceipts, scanRelated, tinybarFromEnv, watchesAlreadyRecorded,
-  DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+  scanForReceipts, scanRelated, scheduleWatchTerms, tinybarFromEnv,
+  watchesAlreadyRecorded, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR,
   type Observation, type Record_,
 } from "@fallow/agent";
 import { MirrorClient, MAINNET_MIRROR, TESTNET_MIRROR, networkFromChain, detect, snapshotFromChain } from "@fallow/mirror";
@@ -546,30 +546,16 @@ async function watchPass() {
    * twice cannot stack the same payment twice: a payment already acknowledged
    * is excluded by `watchesAlreadyRecorded` above.
    */
-  const standing = new Map<string, number>();
-  for (const { record } of replay.records) {
-    if (record.type !== "WATCH") continue;
-    const expires = Number(record.expires);
-    if (!Number.isFinite(expires)) continue;
-    standing.set(record.target, Math.max(standing.get(record.target) ?? 0, expires));
-  }
-  const termFor = (u: { target: string; paidAt: number }) => {
-    const from = Math.max(standing.get(u.target) ?? 0, u.paidAt);
-    const expires = from + WATCH_TERM_SECONDS;
-    standing.set(u.target, expires);
-    return expires;
-  };
+  const scheduled = scheduleWatchTerms(replay.records, unacknowledged);
 
-  if (unacknowledged.length > 0 && !dry) {
+  if (scheduled.length > 0 && !dry) {
     const signer = AgentSigner.fromEnv();
     try {
       const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
-      // Oldest first, so consecutive terms are written in the order bought.
-      for (const u of [...unacknowledged].sort((a, b) => a.paidAt - b.paidAt)) {
-        const expires = termFor(u);
+      for (const u of scheduled) {
         const out = await pub.publish(
           { type: "WATCH", ts: String(u.paidAt), target: u.target, payer: u.payer,
-            expires: String(expires), txId: u.txId },
+            expires: String(u.expires), txId: u.txId },
           { paid: true },
         );
         console.log(
@@ -582,12 +568,11 @@ async function watchPass() {
       signer.close();
     }
     replay = await replayTopic(mc, requireTopic());
-  } else if (unacknowledged.length > 0) {
-    for (const u of [...unacknowledged].sort((a, b) => a.paidAt - b.paidAt)) {
-      const expires = termFor(u);
+  } else if (scheduled.length > 0) {
+    for (const u of scheduled) {
       console.log(
         `--dry: would activate a watch on ${u.target} for ${u.payer}, ` +
-          `bound by the ${u.boundBy}, until ${new Date(expires * 1000).toISOString().slice(0, 10)}`,
+          `bound by the ${u.boundBy}, until ${new Date(u.expires * 1000).toISOString().slice(0, 10)}`,
       );
     }
   }

@@ -304,6 +304,11 @@ footer.colophon { margin-top: 4rem; padding-bottom: 3.5rem; }
 
 @media (prefers-reduced-motion: reduce) {
   .seal, .live-dot::after { animation: none; }
+  /* The sweep and the crawl are decoration over text that is already there,
+     so removing the motion costs nothing but the motion. The bar keeps a
+     visible fill so it still reads as "working" when it cannot move. */
+  .sk::after { animation: none; display: none; }
+  .reading-bar::after { animation: none; left: 0; width: 100%; opacity: 0.25; }
   html { scroll-behavior: auto; }
 }
 
@@ -366,7 +371,73 @@ button.linkish { font: inherit; color: var(--link); background: none; border: 0;
 .btn-ghost { background: var(--paper); color: var(--ink); }
 
 /* a skeleton, while the ledger is being read */
-.sk { background: var(--paper-2); border: 1px solid #11111126; }
+/*
+ * A skeleton has to move, or it is not a skeleton.
+ *
+ * This was `background` and `border` and nothing else: static grey boxes on
+ * paper-coloured paper, which reads as a page that has broken rather than a
+ * page that is working. The wait it covers is real — a fresh survey is one to
+ * three seconds and a heavily used account was longer — so the one thing it
+ * had to do was prove something was still happening, and it did not.
+ *
+ * The sweep is a gradient moved across the box rather than an opacity pulse,
+ * because a pulse on low-contrast grey is nearly invisible on a bright screen.
+ */
+.sk {
+  background: var(--paper-2);
+  border: 1px solid #11111126;
+  position: relative;
+  overflow: hidden;
+}
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, #ffffffe6 45%, #ffffffe6 55%, transparent);
+  animation: sweep 1.25s ease-in-out infinite;
+}
+@keyframes sweep { to { transform: translateX(100%); } }
+
+/* The bar under the kicker while a survey is being read. Indeterminate on
+   purpose: nothing here knows how far along the reads are, and a percentage
+   that is guessed is worse than no percentage. */
+.reading-bar {
+  height: 4px;
+  margin: 1.1rem 0 1.3rem;
+  background: var(--paper-2);
+  border: 1px solid #11111126;
+  position: relative;
+  overflow: hidden;
+}
+.reading-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34%;
+  background: var(--ink);
+  animation: crawl 1.15s ease-in-out infinite;
+}
+@keyframes crawl {
+  from { left: -34%; }
+  to   { left: 100%; }
+}
+
+/* The list of reads a survey makes, shown while it makes them. */
+.reads { list-style: none; margin: 0; padding: 0; }
+.reads li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.3rem 0;
+  border-bottom: 1px dotted #11111126;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.reads li:last-child { border-bottom: 0; }
+.reads b { font-weight: 400; color: var(--ink); flex: 1 1 auto; min-width: 0; }
+.reads span { color: #11111199; white-space: nowrap; }
 .sk-line { height: 0.9rem; margin: 0.55rem 0; }
 .sk-fig { height: 3.6rem; width: min(16rem, 70%); margin: 0.2rem 0 0.9rem; }
 
