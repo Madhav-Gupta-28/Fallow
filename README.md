@@ -255,9 +255,34 @@ it — a Merkle root proves a check happened but cannot be read back into the ob
 made it — and it needs the scheduled pass to hold the agent key in order to write one. Neither
 is true today. `runPass` in `packages/fallow-agent/src/watch.ts` names both.
 
+## The five qualifications
+
+Hedera's **Most Profitable Agent** track names five requirements. Each is satisfied by a figure
+measured on the chain, not asserted here — the status below is a reading taken on 5 December
+2026, and the command under it recomputes all five live.
+
+| | Requirement | The figure that satisfies it | |
+| --- | --- | --- | --- |
+| §1 | Own Hedera account that earns and spends | `229,902,684 tinybar received, 188,320,696 paid` | **MET** |
+| §2 | Revenue from counterparties other than the builder | `57,475,671 tinybar from 3 payers: 0.0.10890485, 0.0.10975876, 0.0.10976507` | **MET** |
+| §3 | Pays for at least one of its own inputs | `188,320,696 tinybar paid, measured on the chain` | **MET** |
+| §4 | Revenue and cost ledger viewable on HashScan | `19 messages on the topic, sequence 1 to 19` | **MET** |
+| §5 | Keeps running without top-ups | `revenue 229,902,684 against cost 188,320,696 — net +41,581,988 tinybar` | **MET** |
+
+```bash
+# the same five, recomputed from the chain while you watch
+curl -s https://fallow-hedera.vercel.app/api/books \
+  | jq '.solvency.qualifications[] | {requirement, met, evidence}'
+```
+
+A table in a README is a claim, which is why the command is beside it: `met` is derived from a
+replay of the public topic reconciled against the mirror node on every request, so if one of
+these stops being true the endpoint says so and this table is the thing that is wrong.
+[`/books`](https://fallow-hedera.vercel.app/books) shows the same computation as a seal.
+
 ## For a judge
 
-Eight checks, none of which requires trusting this repository. Each one is a command.
+Nine checks, none of which requires trusting this repository. Each one is a command.
 
 | Claim | Check it |
 | --- | --- |
@@ -269,6 +294,7 @@ Eight checks, none of which requires trusting this repository. Each one is a com
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 | Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
 | A subscription exists and is checked | `curl -s https://fallow-hedera.vercel.app/api/watch \| jq '{watches, lastPass}'` |
+| All five track qualifications are met | `curl -s https://fallow-hedera.vercel.app/api/books \| jq '[.solvency.qualifications[].met]'` → five `true` |
 
 Two more things worth a minute:
 

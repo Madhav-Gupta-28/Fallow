@@ -123,28 +123,6 @@ export default function Home() {
       </section>
 
       <section className="section">
-        <p className="kicker">HOW IT GOES</p>
-        <div className="grid-2" style={{ marginTop: "1.1rem" }}>
-          <div>
-            <p className="label">ONE · PASTE</p>
-            <p style={{ margin: "0.5rem 0 0" }}>An account, token, contract or topic id.</p>
-          </div>
-          <div>
-            <p className="label">TWO · READ</p>
-            <p style={{ margin: "0.5rem 0 0" }}>Every figure shows the field it came from.</p>
-          </div>
-          <div>
-            <p className="label">THREE · SIGN</p>
-            <p style={{ margin: "0.5rem 0 0" }}>We hand you the fix unsigned. Your key, your call.</p>
-          </div>
-        </div>
-        <p style={{ marginTop: "1.2rem" }}>
-          <Link className="lnk" href="/how">How it works →</Link> ·{" "}
-          <Link className="lnk" href="/watch">Have it watched →</Link>
-        </p>
-      </section>
-
-      <section className="section">
         <p className="kicker">WHAT ELSE IT READS</p>
         <h2 style={{ marginTop: "0.7rem", maxWidth: "22ch" }}>
           Staking is six of the <span className="hl">twenty-six</span>.

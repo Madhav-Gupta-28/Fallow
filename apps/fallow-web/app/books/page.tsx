@@ -285,34 +285,6 @@ export default async function BooksPage() {
       )}
 
       <section className="section">
-        <p className="kicker">THE QUALIFICATIONS</p>
-        <h2 style={{ marginTop: "0.7rem" }}>
-          What the track asks for — <span className="hl">{met} of {s.qualifications.length}</span>.
-        </h2>
-        <p className="typed muted" style={{ fontSize: 13.5, marginTop: "0.7rem", maxWidth: "52ch" }}>
-          Hedera&apos;s Most Profitable Agent track names five requirements. Each row is one of
-          them, with the figure from the chain that satisfies it — so a judge can check the
-          scoreboard rather than take it.
-        </p>
-        <div style={{ marginTop: "1.2rem" }}>
-          {s.qualifications.map((q, i) => (
-            <div className="clause" key={q.id}>
-              <div className="no">§{i + 1}</div>
-              <div className="body">
-                <div style={{ display: "flex", gap: "0.8rem", alignItems: "baseline", flexWrap: "wrap" }}>
-                  <h3 style={{ flex: "1 1 18rem", fontFamily: "var(--font-serif)", fontSize: "1.12rem", textTransform: "none", letterSpacing: 0 }}>
-                    {q.requirement}
-                  </h3>
-                  <span className={`stamp ${q.met ? "blue" : ""}`}>{q.met ? "met" : "not yet"}</span>
-                </div>
-                <p className="typed muted" style={{ fontSize: 13.5, marginTop: "0.4rem" }}>{q.evidence}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="section">
         <p className="kicker">DECLARED</p>
         <h2 style={{ marginTop: "0.7rem" }}>Accounts we say are ours.</h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
@@ -338,6 +310,19 @@ export default async function BooksPage() {
           >
             Read the topic yourself
           </a>
+        </p>
+        {/*
+          * The five track qualifications used to be printed here in full and
+          * now live in the README, where a judge is already reading. Nothing
+          * verifiable was lost: the seal at the top of this page is the same
+          * live computation, and the full rows are one request away.
+          */}
+        <p className="typed muted" style={{ fontSize: 13, marginTop: "1.1rem" }}>
+          the track&apos;s five qualifications, computed from this same reading:{" "}
+          <a className="lnk" href="/api/books" target="_blank" rel="noopener noreferrer">
+            /api/books
+          </a>{" "}
+          → <span className="num">.solvency.qualifications</span>
         </p>
       </section>
     </main>
