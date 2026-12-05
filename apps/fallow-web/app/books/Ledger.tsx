@@ -47,10 +47,23 @@ const HOW: Record<Line["treatedAs"], { label: string; title: string; colour?: st
   none: { label: "net zero", title: "nothing moved on balance" },
 };
 
+/** Tinybar as HBAR, with an explicit sign, because direction is the point. */
 const hbar = (tinybar: string) => {
   const n = Number(tinybar) / 1e8;
   const sign = n > 0 ? "+" : "";
   return `${sign}${n.toFixed(8).replace(/0+$/, "").replace(/\.$/, "")}`;
+};
+
+/**
+ * The same figure with no sign, for prose.
+ *
+ * "+2.1 HBAR left this account" and "-2.1 HBAR left this account" are both
+ * wrong in a sentence that already says which way it went; the sign belongs
+ * in a column, where there is nothing else to say it.
+ */
+const plain = (tinybar: string) => {
+  const n = Math.abs(Number(tinybar)) / 1e8;
+  return n.toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
 };
 
 const when = (consensus: string) => {
@@ -216,7 +229,7 @@ export function Ledger({
       </div>
 
       <p className="typed muted" style={{ fontSize: 13, marginTop: "0.9rem" }}>
-        <strong>Why the two columns differ.</strong> {hbar(netted.toString())} HBAR left this
+        <strong>Why the two columns differ.</strong> {plain(netted.toString())} HBAR left this
         account and landed in another account we have{" "}
         <a className="lnk" href="#declared">declared as ours</a> — funding its own test buyer. That
         is money moved, not money spent, so it is netted out of the cost and shown here rather

@@ -120,8 +120,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             settled: true,
             charged: false,
             note:
-              "already bought under this Idempotency-Key — no payment was requested and none " +
-              "was taken, so you were not charged a second time",
+              "already bought under this Idempotency-Key on this instance — no payment was " +
+              "requested and none was taken. Note the scope: this store is per-process, so a " +
+              "retry that lands on a cold instance is asked to pay again. A retry carrying the " +
+              "SAME signed payment is safe either way, because Hedera rejects a duplicate " +
+              "transaction id and that is treated as settled.",
+            replayedFrom: "an in-process store, not shared between instances",
           },
         },
         200,

@@ -20,6 +20,29 @@
  * memory leak wearing a cache's clothes, and an idempotency window that
  * outlives the request it belongs to stops being idempotency and becomes a
  * way to buy one scan and read it for a week.
+ *
+ * **What this does NOT guarantee, stated plainly because the paragraphs above
+ * read as though it did.**
+ *
+ * `served` is a Map in one process. This deployment is serverless, so a retry
+ * that lands on a different instance — or on the same one after it has been
+ * recycled — finds an empty Map and asks for payment again. The protection is
+ * therefore not "a retry is never charged twice"; it is two narrower things:
+ *
+ *   1. A retry carrying the **same signed payment** is safe wherever it
+ *      lands, and that safety does not come from here. Hedera rejects a
+ *      duplicate transaction id itself, the facilitator reports it, and
+ *      `alreadySettled` below treats that as settled and serves the answer
+ *      without taking anything. That is the robust half.
+ *   2. A retry carrying the same key but a **fresh signed payment** is safe
+ *      only while the first instance is still warm and holding this Map.
+ *      Otherwise the second payment is a real second payment.
+ *
+ * Closing (2) needs state shared between instances — Vercel KV, Upstash, or
+ * any store outside the process. It is deliberately not faked here: a
+ * single-process Map described as a cross-instance guarantee is exactly the
+ * kind of claim this project exists to catch other people making, and the
+ * response note handed to a replayed caller says which of the two happened.
  */
 
 export type Served = {
