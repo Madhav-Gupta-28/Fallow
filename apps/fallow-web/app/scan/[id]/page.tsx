@@ -5,6 +5,7 @@ import { runScan, ScanFailed } from "@/lib/scan";
 import { FixAction } from "./FixAction";
 import { PayAndScan } from "./PayAndScan";
 import { PayInjected } from "@/app/PayInjected";
+import { tinybarFromEnv, DEFAULT_SCAN_TINYBAR } from "@fallow/agent";
 import { asked as questionsFor, TOTAL } from "@/lib/catalogue";
 import Link from "next/link";
 import { Id, type Kind as ScanKind } from "@/app/Hashscan";
@@ -22,6 +23,13 @@ import { Id, type Kind as ScanKind } from "@/app/Hashscan";
  * so what is shown stays checkable either way.
  */
 export const revalidate = 30;
+
+/** What a survey costs, for the button that charges it. */
+const SCAN_PRICE_HBAR = (
+  Number(tinybarFromEnv("FALLOW_PRICE_TINYBAR", DEFAULT_SCAN_TINYBAR)) / 1e8
+)
+  .toFixed(8)
+  .replace(/0+$/, "");
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -170,7 +178,21 @@ function Survey({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; 
           The same call an agent makes. It is recorded as revenue on Fallow&apos;s public topic.
         </p>
         <div style={{ marginTop: "1.2rem" }}>
-          <PayInjected id={bp.id} product="scan" label="Pay with" />
+          {/*
+            * The label names the product and the price.
+            *
+            * It said only "Pay with", under a heading two lines up. Somebody
+            * paid it believing they were buying the watch — a different
+            * product, on a different page, one tinybar dearer — and the
+            * payment was correct, booked, and not what they wanted. A button
+            * that moves money should say what it buys without relying on the
+            * heading above it.
+            */}
+          <PayInjected
+            id={bp.id}
+            product="scan"
+            label={`Pay ${SCAN_PRICE_HBAR} ℏ for this survey with`}
+          />
           <details style={{ marginTop: "1rem" }}>
             <summary className="label" style={{ cursor: "pointer", color: "var(--link)" }}>
               OR PAIR A HEDERA WALLET INSTEAD

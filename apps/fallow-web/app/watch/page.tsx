@@ -300,7 +300,11 @@ export default async function WatchPage() {
             * at all: what it can name is the account that signed it, which
             * the page resolves and shows before anybody pays.
             */}
-          <PayInjected id="payer" product="watch" label="or pay with a browser wallet:" />
+          <PayInjected
+            id="payer"
+            product="watch"
+            label={`or pay ${priceHbar} ℏ for thirty days of checks with`}
+          />
         </div>
         <p className="typed muted" style={{ fontSize: 13, marginTop: "0.6rem", maxWidth: "52ch" }}>
           A browser wallet watches the account it pays from — an EVM transfer has nowhere to put
