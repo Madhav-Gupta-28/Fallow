@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { readBooks } from "@/lib/books";
 import { Flow } from "./Flow";
+import { Id } from "@/app/Hashscan";
 
 /*
  * Rendered at most once every 45 seconds, not once per visitor.
@@ -59,8 +60,7 @@ export default async function BooksPage() {
 
       <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
         An agent that cannot pay for itself is a tool. Every figure below is replayed from a
-        public Hedera topic and checked against the chain — including the parts that do not
-        flatter us.
+        public topic and checked against the chain — including the parts that do not flatter us.
       </p>
 
       {v.live ? (
@@ -119,36 +119,33 @@ export default async function BooksPage() {
           <div className="grid-2" style={{ marginTop: "1.6rem" }}>
             <div>
               <p className="label muted">ONE-OFF SETUP</p>
-              <p className="num" style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0.4rem 0 0.3rem" }}>{hbar(r.setupTinybar)} ℏ</p>
+              <p className="num" style={{ fontSize: "1.8rem", fontWeight: 700, margin: "0.4rem 0 0.3rem", color: "var(--seal)" }}>{hbar(r.setupTinybar)} ℏ</p>
               <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>
                 {r.setupTransactions} transaction{r.setupTransactions === 1 ? "" : "s"} — the topic and the accounts
               </p>
             </div>
             <div>
               <p className="label muted">OPERATING, SO FAR</p>
-              <p className="num" style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0.4rem 0 0.3rem" }}>{hbar(r.operatingTinybar)} ℏ</p>
+              <p className="num" style={{ fontSize: "1.8rem", fontWeight: 700, margin: "0.4rem 0 0.3rem" }}>{hbar(r.operatingTinybar)} ℏ</p>
               <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>records published, data bought, staking set</p>
             </div>
             <div>
               <p className="label muted">OPERATING MARGIN</p>
-              <p className="num" style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0.4rem 0 0.3rem", color: (r.operatingMarginX ?? 0) >= 1 ? "var(--sign)" : "var(--seal)" }}>
+              <p className="num" style={{ fontSize: "1.8rem", fontWeight: 700, margin: "0.4rem 0 0.3rem", color: (r.operatingMarginX ?? 0) >= 1 ? "var(--sign)" : "var(--seal)" }}>
                 {r.operatingMarginX === null ? "—" : `${n(r.operatingMarginX, 0, 2)}×`}
               </p>
               <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>all revenue over every operating transaction</p>
             </div>
             <div>
               <p className="label muted">SETUP RECOVERED AFTER</p>
-              <p className="num" style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0.4rem 0 0.3rem" }}>{r.callsToRecoverSetup ?? "—"}</p>
+              <p className="num" style={{ fontSize: "1.8rem", fontWeight: 700, margin: "0.4rem 0 0.3rem", color: "var(--sign)" }}>{r.callsToRecoverSetup ?? "—"}</p>
               <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>paid calls, at what one has actually fetched</p>
             </div>
           </div>
 
-          <p className="why" style={{ marginTop: "1.2rem" }}>
-            <b>Not the 53.8× the unit costs imply.</b> 53.8× is one call&apos;s revenue against
-            the single message recording it. This is all revenue against <em>every</em> operating
-            transaction actually paid for — lower, and the one anybody can recompute. The figure
-            here said 33× until today, which was that same division done with the median fee
-            across <em>every</em> submitter on the topic rather than with what Fallow is charged.
+          <p className="why" style={{ marginTop: "1.2rem", fontSize: "1.05rem" }}>
+            <b>Lower than the 53.8× the unit costs imply, on purpose.</b> That is one call against
+            one message; this is all revenue against <em>every</em> transaction actually paid for.
           </p>
         </section>
       )}
@@ -199,12 +196,22 @@ export default async function BooksPage() {
               </tbody>
             </table>
           </div>
-          <p className="typed muted" style={{ fontSize: 13, marginTop: "0.8rem" }}>
-            shown because a figure nobody re-checks drifts away from the thing it describes — the
-            whole argument of this project, applied here first. The second row existed only after
-            this page was audited: the check ran one way, asking whether the ledger had missed
-            anything and never whether it claimed too much, so books that overstated by nearly a
-            whole HBAR reported a clean zero under a heading that said they matched.
+          {/*
+            * A judge reading "recorded that the chain does not show" will ask
+            * why, and the page used to answer with a paragraph about why the
+            * row exists rather than what caused the number. The cause is
+            * countable: the two COST records on the topic describe "8
+            * transactions" and "29 transactions", and the agent has only ever
+            * had 36. Eight plus twenty-nine is thirty-seven, so the ranges
+            * overlap and the early fees are added twice.
+            */}
+          <p className="why" style={{ marginTop: "1rem", borderLeftColor: "var(--seal)" }}>
+            <b>Why.</b> Two COST records were published, covering &ldquo;8 transactions&rdquo; and
+            &ldquo;29 transactions&rdquo;, and there have only ever been {r.transactions}. Eight
+            plus twenty-nine is thirty-seven, so the two overlap and the early fees are counted
+            twice. <b>The chain is right and this ledger is wrong.</b> A topic is append-only, so
+            fixing it means publishing a third record — which needs the agent key this deployment
+            deliberately does not hold. Until then it is shown, not smoothed.
           </p>
         
           {r.unconvertible.length > 0 && (
@@ -224,7 +231,7 @@ export default async function BooksPage() {
                   <tbody>
                     {r.uncounted.map((u, i) => (
                       <tr key={`${u.payer}:${i}`}>
-                        <td className="typed" style={{ fontSize: 14 }}>{u.payer}</td>
+                        <td className="typed" style={{ fontSize: 14 }}><Id id={u.payer} /></td>
                         <td className="num">
                           {/* In the asset it arrived in. A token credit reported
                               in HBAR would be a second, quieter misstatement, and
@@ -242,9 +249,8 @@ export default async function BooksPage() {
                 </table>
               </div>
               <p className="typed muted" style={{ fontSize: 13, marginTop: "0.7rem" }}>
-                money that reached this account and is in none of the figures above. Dropping it is
-                right — seed capital is not income — but dropping it in silence is how every other
-                fault on this page stayed hidden, so it is listed instead.
+                money that arrived and is in none of the figures above. Seed capital is not income
+                — but dropping it <em>in silence</em> is how every other fault here stayed hidden.
               </p>
             </div>
           )}
@@ -263,25 +269,31 @@ export default async function BooksPage() {
               <tbody>
                 {v.payersToJudge.map((p) => (
                   <tr key={p.account}>
-                    <td className="typed">{p.account}</td>
+                    <td className="typed"><Id id={p.account} /></td>
                     <td className="typed">{p.relationships.join(", ")}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="why" style={{ marginTop: "1rem" }}>
-            Counted as external revenue above, because it is not in the declared list. Sending
-            money to an account does not make it yours — every customer does that. So this is a
-            disclosure, not a correction: the tie is one query away, and a figure nobody mentions
-            is how a number misleads without anyone lying.
+          <p className="why" style={{ marginTop: "1rem", fontSize: "1.05rem" }}>
+            <b>Still counted as external revenue</b> — sending us money does not make an account
+            ours, which is what every customer does. Said here because a tie nobody mentions is
+            how a figure misleads without anyone lying.
           </p>
         </section>
       )}
 
       <section className="section">
         <p className="kicker">THE QUALIFICATIONS</p>
-        <h2 style={{ marginTop: "0.7rem" }}>What the track asks for.</h2>
+        <h2 style={{ marginTop: "0.7rem" }}>
+          What the track asks for — <span className="hl">{met} of {s.qualifications.length}</span>.
+        </h2>
+        <p className="typed muted" style={{ fontSize: 13.5, marginTop: "0.7rem", maxWidth: "52ch" }}>
+          Hedera&apos;s Most Profitable Agent track names five requirements. Each row is one of
+          them, with the figure from the chain that satisfies it — so a judge can check the
+          scoreboard rather than take it.
+        </p>
         <div style={{ marginTop: "1.2rem" }}>
           {s.qualifications.map((q, i) => (
             <div className="clause" key={q.id}>
@@ -308,10 +320,22 @@ export default async function BooksPage() {
           so the claim can be checked rather than believed.
         </p>
         <p className="typed" style={{ marginTop: "0.9rem" }}>
-          {v.selfAccounts.join(" · ") || "none declared"}
+          {v.selfAccounts.length === 0
+            ? "none declared"
+            : v.selfAccounts.map((a, i) => (
+                <span key={a}>
+                  {i > 0 && " · "}
+                  <Id id={a} />
+                </span>
+              ))}
         </p>
         <p style={{ marginTop: "1.3rem" }}>
-          <a className="btn" href={`https://hashscan.io/mainnet/topic/${v.topicId}`}>
+          <a
+            className="btn"
+            href={`https://hashscan.io/mainnet/topic/${v.topicId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Read the topic yourself
           </a>
         </p>

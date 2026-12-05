@@ -7,6 +7,7 @@ import { PayAndScan } from "./PayAndScan";
 import { PayInjected } from "@/app/PayInjected";
 import { asked as questionsFor, TOTAL } from "@/lib/catalogue";
 import Link from "next/link";
+import { Id, type Kind as ScanKind } from "@/app/Hashscan";
 
 /*
  * Rendered at most once every 30 seconds, not once per visitor.
@@ -80,7 +81,8 @@ function Survey({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMeta; 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
       <p className="kicker">
-        SURVEY · {bp.kind.toUpperCase()} {bp.id} · READ {when(bp.readAt)}
+        SURVEY · {bp.kind.toUpperCase()}{" "}
+        <Id id={bp.id} kind={bp.kind as ScanKind} className="lnk" /> · READ {when(bp.readAt)}
       </p>
 
       {nothing ? (
@@ -312,9 +314,18 @@ function Provenance({ bp, meta, requests, asked }: { bp: Blueprint; meta: ReadMe
         {meta.tokensFound > 0 ? ` ${meta.tokensChecked} of ${meta.tokensFound} tokens checked.` : ""}
       </p>
       <p style={{ marginTop: "0.9rem" }}>
-        <a className="lnk" href={`/api/scan/${encodeURIComponent(bp.id)}`}>the JSON this page was built from</a>
+        <a className="lnk" href={`/api/scan/${encodeURIComponent(bp.id)}`} target="_blank" rel="noopener noreferrer">
+          the JSON this page was built from
+        </a>
         {" · "}
-        <a className="lnk" href={`https://hashscan.io/mainnet/account/${bp.id}`}>the account on HashScan ↗</a>
+        <a
+          className="lnk"
+          href={`https://hashscan.io/mainnet/${bp.kind}/${bp.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          this {bp.kind} on HashScan ↗
+        </a>
       </p>
     </section>
   );

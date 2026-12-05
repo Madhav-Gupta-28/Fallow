@@ -54,7 +54,7 @@ export function Loop() {
         </svg>
       </div>
       <figcaption className="typed muted" style={{ fontSize: 13, marginTop: "0.7rem" }}>
-        FIG. 2 · it earns, it spends, and it publishes both — all on mainnet
+        FIG. 2
       </figcaption>
     </figure>
   );

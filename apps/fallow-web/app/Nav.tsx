@@ -12,7 +12,8 @@ import { usePathname } from "next/navigation";
  * screen reader is told the same thing the highlighter says.
  */
 const PAGES: ReadonlyArray<readonly [string, string]> = [
-  ["/", "survey"],
+  // No "survey" entry: the wordmark beside this nav already goes to the
+  // survey, so it was the same destination listed twice.
   ["/watch", "watch"],
   ["/checks", "what it checks"],
   ["/how", "how it works"],
@@ -21,7 +22,7 @@ const PAGES: ReadonlyArray<readonly [string, string]> = [
 
 export function Nav() {
   const path = usePathname();
-  const here = (href: string) => (href === "/" ? path === "/" || path.startsWith("/scan") : path.startsWith(href));
+  const here = (href: string) => path === href || path.startsWith(`${href}/`);
 
   return (
     <nav className="nav">
@@ -31,7 +32,14 @@ export function Nav() {
         </Link>
       ))}
       <span className="spacer" />
-      <a href="https://hashscan.io/mainnet/topic/0.0.10975851">the topic ↗</a>
+      <a
+        href="https://hashscan.io/mainnet/topic/0.0.10975851"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Fallow's Hedera Consensus Service topic, on HashScan"
+      >
+        its HCS topic ↗
+      </a>
     </nav>
   );
 }

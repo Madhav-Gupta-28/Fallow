@@ -25,32 +25,30 @@ export function Products({ priceHbar }: { priceHbar: string }) {
             Ask once.
           </p>
           <p style={{ margin: 0 }}>
-            One id, twenty-six checks, the field behind every figure, and the unsigned
-            transaction that fixes it.
+            One id, twenty-six checks, and the unsigned transaction that fixes what it finds.
           </p>
           <p className="typed muted" style={{ fontSize: 14, marginTop: "0.7rem" }}>
-            free to read on the page · <strong>{priceHbar} ℏ</strong> for the agent endpoint
+            <strong>Free</strong> on this page · <strong>3¢</strong> for the agent endpoint
           </p>
         </div>
         <div>
           <p className="label" style={{ color: "var(--seal)" }}>TWO · THE WATCH</p>
           <p style={{ margin: "0.5rem 0 0.3rem", fontWeight: 700, fontSize: "1.15rem" }}>
-            Ask every day, for thirty.
+            Ask again every day, for 30 days.
           </p>
           <p style={{ margin: 0 }}>
-            Because a node that fills up stops paying properly and nothing in your wallet
-            changes. Each pass is committed to a public topic, so the check is provable.
+            Because the answer changes on its own: a node fills up, it pays you less, and
+            nothing in your wallet looks different.
           </p>
           <p className="typed muted" style={{ fontSize: 14, marginTop: "0.7rem" }}>
-            <strong>{priceHbar} ℏ</strong> for thirty days ·{" "}
+            <strong>3¢</strong> for 30 days ·{" "}
             <Link className="lnk" href="/watch">the watch →</Link>
           </p>
         </div>
       </div>
       <p className="typed muted" style={{ fontSize: 13, marginTop: "0.8rem", maxWidth: "52ch" }}>
-        Both are paid in HBAR or USDC, both land in the same{" "}
-        <Link className="lnk" href="/books">public books</Link>, and both cost the same — so the
-        amount alone cannot say which was bought. The payment&apos;s memo does.
+        Both cost {priceHbar} ℏ, paid in HBAR or USDC, and both land in the same{" "}
+        <Link className="lnk" href="/books">public books</Link>.
       </p>
     </>
   );

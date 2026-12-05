@@ -4,6 +4,7 @@ import { SurveyForm } from "./SurveyForm";
 import { Loop } from "./Loop";
 import { UseCases } from "./UseCases";
 import { Products } from "./Products";
+import { Id } from "./Hashscan";
 import Link from "next/link";
 
 /*
@@ -73,11 +74,18 @@ export default function Home() {
         Your account can lose money while <span className="hl">nothing looks wrong</span>.
       </h1>
 
+      {/*
+        * Staking was the whole lede, and staking is six of twenty-six checks.
+        * A reader who does not stake read the first two sentences and decided
+        * this was not for them — while an approval they signed once, a token
+        * that can be frozen under them and a fee that can be raised later are
+        * all things Fallow reads and none of them were mentioned.
+        */}
       <p className="lede lede-wide" style={{ marginTop: "1.4rem" }}>
-        The balance is right. The wallet says staked. A reward is pending. And the node you picked
-        shut down a year ago, so none of it is growing. Paste any Hedera id and Fallow tells you,
-        in dollars a year, what that is costing — then hands you the one transaction that fixes
-        it, unsigned.
+        An approval you signed once can still move your tokens. A token you hold can be frozen,
+        or quietly take a bigger cut. The node you staked to shut down a year ago. None of it
+        shows in your wallet. Paste any Hedera id and Fallow tells you what that costs you a
+        year — then hands you the one transaction that fixes it, unsigned.
       </p>
 
       <SurveyForm placeholder="0.0.8428337" />
@@ -86,20 +94,54 @@ export default function Home() {
           and invisible, which is the worst combination a claim can have. */}
       <p className="typed muted" style={{ fontSize: 14, marginTop: "0.9rem" }}>
         <Link className="lnk" href="/books">3 accounts that aren&apos;t ours have paid for this</Link>
-        {" "}· it pays for its own inputs on mainnet too
       </p>
 
       <Suspense fallback={<ExhibitSkeleton />}>
         <Exhibit />
       </Suspense>
 
-
       <section className="section">
         <p className="kicker">TWO PRODUCTS</p>
         <h2 style={{ marginTop: "0.7rem", maxWidth: "22ch" }}>
-          A survey, and a <span className="hl">standing order</span>.
+          Ask once, or <span className="hl">ask every day</span>.
         </h2>
         <Products priceHbar={PRICE_HBAR} />
+      </section>
+
+      {/*
+        * Who it is for, and how it goes, used to sit at the very bottom —
+        * after the catalogue, the network tally and the agent diagram. They
+        * are the two things a reader needs in order to care about any of
+        * that, so they now come before it.
+        */}
+      <section className="section">
+        <p className="kicker">WHO IT IS FOR</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
+          Three people, one reading.
+        </h2>
+        <UseCases />
+      </section>
+
+      <section className="section">
+        <p className="kicker">HOW IT GOES</p>
+        <div className="grid-2" style={{ marginTop: "1.1rem" }}>
+          <div>
+            <p className="label">ONE · PASTE</p>
+            <p style={{ margin: "0.5rem 0 0" }}>An account, token, contract or topic id.</p>
+          </div>
+          <div>
+            <p className="label">TWO · READ</p>
+            <p style={{ margin: "0.5rem 0 0" }}>Every figure shows the field it came from.</p>
+          </div>
+          <div>
+            <p className="label">THREE · SIGN</p>
+            <p style={{ margin: "0.5rem 0 0" }}>We hand you the fix unsigned. Your key, your call.</p>
+          </div>
+        </div>
+        <p style={{ marginTop: "1.2rem" }}>
+          <Link className="lnk" href="/how">How it works →</Link> ·{" "}
+          <Link className="lnk" href="/watch">Have it watched →</Link>
+        </p>
       </section>
 
       <section className="section">
@@ -154,42 +196,50 @@ export default function Home() {
             </thead>
             <tbody>
               <tr>
-                <td>Staked to a node that is gone</td>
-                <td className="num">578</td>
+                <td>Staked to a node that is <strong>gone</strong></td>
+                <td className="num"><strong>578</strong></td>
                 <td className="num">318,561,493</td>
               </tr>
               <tr>
-                <td>Earning exactly nothing, proven</td>
-                <td className="num">160</td>
+                <td>Earning <strong>exactly nothing</strong>, proven</td>
+                <td className="num"><strong>160</strong></td>
                 <td className="num">87,328,965</td>
               </tr>
               <tr>
                 <td>Not staked, not declining rewards</td>
-                <td className="num">10,206</td>
+                <td className="num"><strong>10,206</strong></td>
                 <td className="num">611,239,319 / yr</td>
               </tr>
               <tr>
                 <td><strong>People who fixed anything today</strong></td>
-                <td className="num"><strong>115</strong></td>
+                <td className="num" style={{ color: "var(--seal)", fontWeight: 700 }}>115</td>
                 <td className="num muted">network-wide</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <p style={{ marginTop: "1.4rem", maxWidth: "48ch" }}>
-          Ten thousand accounts could be fixed for <span className="hl">two hundredths of a cent</span>.
-          The whole network fixes 115 a day. It is not cost, and it is not laziness —{" "}
-          <strong>nobody is told.</strong>
+        {/*
+          * This was a paragraph, and the paragraph was wrong by four orders
+          * of magnitude: "ten thousand accounts could be fixed for two
+          * hundredths of a cent" was the cost of fixing ONE. A
+          * CRYPTOUPDATEACCOUNT is 440,572 tinybar — $0.000198 at $0.045000 —
+          * so ten thousand of them is $1.98. Which is the better sentence
+          * anyway, and now it is also true.
+          */}
+        <p
+          style={{
+            marginTop: "1.5rem",
+            maxWidth: "24ch",
+            fontFamily: "var(--font-serif)",
+            fontWeight: 700,
+            fontSize: "clamp(1.5rem,4.4vw,2.1rem)",
+            lineHeight: 1.18,
+          }}
+        >
+          Fixing all ten thousand costs about two dollars.{" "}
+          <span className="hl">Nobody is told.</span>
         </p>
-      </section>
-
-      <section className="section">
-        <p className="kicker">WHO IT IS FOR</p>
-        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
-          Three people, one reading.
-        </h2>
-        <UseCases />
       </section>
 
       <section className="section">
@@ -198,28 +248,6 @@ export default function Home() {
           It gets paid, and it <span className="hl">pays</span>.
         </h2>
         <Loop />
-      </section>
-
-      <section className="section">
-        <p className="kicker">HOW IT GOES</p>
-        <div className="grid-2" style={{ marginTop: "1.1rem" }}>
-          <div>
-            <p className="label">ONE · PASTE</p>
-            <p style={{ margin: "0.5rem 0 0" }}>An account, token, contract or topic id.</p>
-          </div>
-          <div>
-            <p className="label">TWO · READ</p>
-            <p style={{ margin: "0.5rem 0 0" }}>Every figure shows the field it came from.</p>
-          </div>
-          <div>
-            <p className="label">THREE · SIGN</p>
-            <p style={{ margin: "0.5rem 0 0" }}>We hand you the fix unsigned. Your key, your call.</p>
-          </div>
-        </div>
-        <p style={{ marginTop: "1.2rem" }}>
-          <Link className="lnk" href="/how">How it works →</Link> ·{" "}
-          <Link className="lnk" href="/watch">Have it watched →</Link>
-        </p>
       </section>
     </main>
   );
@@ -232,7 +260,7 @@ async function Exhibit() {
   return (
     <section className="section">
         <p className="kicker">
-          <span className="live-dot" /> &nbsp;EXHIBIT A · READ WHEN YOU OPENED THIS PAGE
+          <span className="live-dot" /> &nbsp;EXHIBIT A
         </p>
         <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
           Here is one. Nothing about it looks wrong.
@@ -240,12 +268,20 @@ async function Exhibit() {
 
         <div className="sheet sheet-pad" style={{ marginTop: "1.4rem", display: "flex", gap: "2rem", flexWrap: "wrap", alignItems: "center" }}>
           <div style={{ flex: "1 1 18rem" }}>
-            <p className="label muted">0.0.8428337 IS LOSING</p>
+            {/*
+              * A figure on its own is a number nobody can read. The label now
+              * says what the number is and over what period, and the id is a
+              * link to the explorer rather than text to copy out by hand.
+              */}
+            <p className="label muted">
+              <Id id="0.0.8428337" className="lnk" /> LOSES, EVERY YEAR
+            </p>
             <p className="num" style={{ fontSize: "clamp(2.6rem,7vw,4.4rem)", lineHeight: 1, color: "var(--seal)", fontWeight: 700, margin: "0.4rem 0" }}>
               {live.usd === null ? `${n(live.hbar)} ℏ` : `$${n(live.usd)}`}
             </p>
             <p className="typed muted" style={{ fontSize: 14, margin: 0 }}>
-              every year · {n(live.hbar)} HBAR at ${live.rate.toFixed(6)}
+              {n(live.hbar)} HBAR a year, at ${live.rate.toFixed(6)} — and it keeps losing it
+              until one transaction is signed
             </p>
           </div>
           <div className="seal" style={{ ["--s" as string]: "150px" }}>

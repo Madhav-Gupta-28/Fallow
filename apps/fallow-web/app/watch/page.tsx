@@ -7,6 +7,7 @@ import { Drift } from "./Drift";
 import { PayInjected } from "@/app/PayInjected";
 import { memo } from "@/lib/memo";
 import Link from "next/link";
+import { Id } from "@/app/Hashscan";
 
 /*
  * Rendered at most once every 45 seconds, not once per visitor.
@@ -112,16 +113,15 @@ export default async function WatchPage() {
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
-      <p className="kicker">THE SECOND PRODUCT · HEDERA MAINNET</p>
+      <p className="kicker">THE WATCH</p>
 
       <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>
         Nothing changed in your wallet. <span className="hl">Your income did.</span>
       </h1>
 
       <p className="lede lede-wide" style={{ marginTop: "1.2rem" }}>
-        Fallow sells two things. The <Link className="lnk" href="/">survey</Link> answers the question
-        once. This is the same question asked every day for thirty, because the answer changes
-        without anybody touching the account — and it is the half a one-off reading cannot do.
+        Fallow&apos;s second product. The <Link className="lnk" href="/">survey</Link> asks once;
+        this asks again every day for thirty — because the answer changes while you do nothing.
       </p>
 
         <Drift />
@@ -151,38 +151,57 @@ export default async function WatchPage() {
 
       <section className="section">
         <p className="kicker">SCHEDULE B · ONE THING THAT MOVED THIS WEEK</p>
+        {/*
+          * "2,799,811,487 HBAR" is nine digits nobody reads. Rounded to one
+          * decimal in billions it is the same claim and an actually legible
+          * headline; the exact figure is the sum of the Staked column below,
+          * which is on the page either way.
+          */}
         <h2 style={{ marginTop: "0.7rem" }}>
-          {n(d.totalStaked)} HBAR is earning less than it should.
+          {n(d.totalStaked / 1e9, 1, 1)} billion HBAR is <span className="hl">earning less than it should</span>.
         </h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
-          {n(d.totalForgone)} HBAR a year between those holders — and not one of them did anything
-          wrong. The nodes filled up. Which nodes these are changes as stake moves, which is the
-          whole reason a one-off survey is not enough.
+          {n(d.totalForgone)} HBAR a year, lost by holders who did nothing wrong. Their nodes
+          filled up.
         </p>
 
         <div className="table-wrap" style={{ marginTop: "1.3rem" }}>
           <table className="ledger">
+            {/*
+              * Six columns, two of them raw tinybar rates, and the one figure
+              * that matters — how much less you are paid — was fourth. A
+              * reader who does not already know what `reward_rate_start` is
+              * could not tell which number was the bad news. Four columns
+              * now, the bad news second, and the rate itself demoted to a
+              * tooltip for anyone who wants to check it.
+              */}
             <thead>
               <tr>
                 <th>Node</th>
-                <th>Hosted by</th>
-                <th className="num">Pays</th>
-                <th className="num">Under cap</th>
-                <th className="num">Staked</th>
-                <th className="num">Forgone / yr</th>
+                <th className="num">It pays you</th>
+                <th className="num">HBAR staked to it</th>
+                <th className="num">Lost a year</th>
               </tr>
             </thead>
             <tbody>
               {d.rows.map((r) => (
                 <tr key={r.nodeId}>
-                  <td className="typed">{r.nodeId} · {r.account}</td>
-                  <td>{r.who}</td>
-                  <td className="num">{r.rate}</td>
-                  <td className="num" style={{ color: "var(--seal)" }}>
-                    {n((100 * (r.cap - r.rate)) / r.cap, 1, 1)}%
+                  <td>
+                    <strong>{r.who}</strong>
+                    <br />
+                    <span className="typed muted" style={{ fontSize: 13 }}>
+                      node {r.nodeId} · <Id id={r.account} />
+                    </span>
+                  </td>
+                  <td
+                    className="num"
+                    style={{ color: "var(--seal)", fontWeight: 700 }}
+                    title={`${r.rate} tinybar per HBAR per day, against a cap of ${r.cap}`}
+                  >
+                    {n((100 * (r.cap - r.rate)) / r.cap, 1, 1)}% less
                   </td>
                   <td className="num">{n(r.stakedHbar)}</td>
-                  <td className="num">{n(r.forgone)}</td>
+                  <td className="num">{n(r.forgone)} ℏ</td>
                 </tr>
               ))}
             </tbody>
@@ -199,17 +218,12 @@ export default async function WatchPage() {
           Pay once. <span className="hl">Get checked, daily.</span>
         </h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
-          {priceHbar} HBAR for thirty days — about three cents. Checked daily against all
-          twenty-six faults, not only staking. Every pass commits to what it saw on Fallow&apos;s
-          public topic, so you can prove the check happened — and read what it found — by
-          replaying the topic rather than by asking us.
+          <strong>{priceHbar} ℏ — about three cents — for thirty days.</strong> All twenty-six
+          checks, every day, each one committed to a public topic so you can prove it happened.
         </p>
         <p className="typed muted" style={{ fontSize: 13, marginTop: "0.6rem", maxWidth: "48ch" }}>
-          Plainly, because the distinction is worth more than the sales line it costs: this
-          publishes a daily check you can verify, and it does not yet push you a message. Telling
-          you what <em>changed</em> needs the previous observation kept somewhere a later pass can
-          read it, and a scheduled pass holding the agent key to write it. Neither is true today,
-          and saying otherwise would be the sort of claim this whole project exists to catch.
+          Said plainly: it publishes a daily check you can verify, and it does not yet push you a
+          message.
         </p>
         <WatchBuy priceHbar={priceHbar} />
         <div style={{ marginTop: "0.9rem" }}>
@@ -236,7 +250,7 @@ export default async function WatchPage() {
                     <td className="typed">
                       <Link className="lnk" href={`/scan/${r.target}`}>{r.target}</Link>
                     </td>
-                    <td className="typed">{r.payer}</td>
+                    <td className="typed"><Id id={r.payer} /></td>
                     <td className="num">{r.daysLeft}</td>
                   </tr>
                 ))}

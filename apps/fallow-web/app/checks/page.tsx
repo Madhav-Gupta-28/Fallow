@@ -25,10 +25,6 @@ export default function Checks() {
       <h1 style={{ marginTop: "0.8rem", maxWidth: "15ch" }}>
         All <span className="hl">{TOTAL} questions</span>, in full.
       </h1>
-      <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
-        Every one is a free read of a public field. Paste an id and only the ones that apply
-        to it are asked.
-      </p>
 
       {GROUPS.map((g) => (
         <section className="section" key={g.head}>

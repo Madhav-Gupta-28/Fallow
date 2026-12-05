@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Diagram } from "./Diagram";
-import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "How it works — Fallow",
@@ -18,48 +17,39 @@ export const metadata: Metadata = {
 export default function HowPage() {
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
-      <p className="kicker">HOW IT WORKS</p>
-
-      <h1 style={{ marginTop: "0.8rem", maxWidth: "15ch" }}>
+      <h1 style={{ marginTop: "0.4rem", maxWidth: "15ch" }}>
         Read the account. Price it. <span className="hl">Hand it over.</span>
       </h1>
 
       <p className="lede lede-wide" style={{ marginTop: "1.3rem" }}>
-        No oracle, no price feed, no model guessing. Integer arithmetic over fields anyone can
-        fetch — and the one transaction at the end is yours to sign or refuse.
+        No oracle, no price feed, no model. Public fields, integer arithmetic, and one
+        transaction at the end that is yours to sign or refuse.
       </p>
 
       <Diagram />
 
       <section className="section">
-        <p className="kicker">THE THREE READINGS</p>
-        <div className="table-wrap" style={{ marginTop: "1.1rem" }}>
-          <table className="ledger">
-            <thead>
-              <tr>
-                <th>Step</th>
-                <th>What happens</th>
-                <th className="num">Costs you</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="typed">READ</td>
-                <td>Hedera&apos;s mirror node is asked what your account has elected, what the nodes pay, and what you are owed.</td>
-                <td className="num">nothing</td>
-              </tr>
-              <tr>
-                <td className="typed">PRICE</td>
-                <td>Each fault becomes a figure in dollars a year, printed beside the field it was decided from.</td>
-                <td className="num">nothing</td>
-              </tr>
-              <tr>
-                <td className="typed">HAND OVER</td>
-                <td>The fix is built and given to you unsigned. It changes one field and nothing else.</td>
-                <td className="num">~$0.0002</td>
-              </tr>
-            </tbody>
-          </table>
+        {/*
+          * This was a three-row table of full sentences sitting directly
+          * under a diagram that already says the same thing in three boxes.
+          * Three words and a price each is the whole content of it.
+          */}
+        <div className="grid-2" style={{ marginTop: "1.1rem" }}>
+          <div>
+            <p className="label">ONE · READ</p>
+            <p style={{ margin: "0.5rem 0 0.3rem" }}>Hedera&apos;s mirror node, 26 questions.</p>
+            <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>costs you nothing</p>
+          </div>
+          <div>
+            <p className="label">TWO · PRICE</p>
+            <p style={{ margin: "0.5rem 0 0.3rem" }}>Each fault, in dollars a year.</p>
+            <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>costs you nothing</p>
+          </div>
+          <div>
+            <p className="label">THREE · HAND OVER</p>
+            <p style={{ margin: "0.5rem 0 0.3rem" }}>One unsigned transaction, one field.</p>
+            <p className="typed muted" style={{ fontSize: 13, margin: 0 }}>~$0.0002, your key</p>
+          </div>
         </div>
       </section>
 
@@ -71,19 +61,19 @@ export default function HowPage() {
         <div className="grid-2" style={{ marginTop: "1.3rem" }}>
           <div>
             <span className="stamp">excluded</span>
-            <p style={{ marginTop: "0.8rem" }}><strong>Custody.</strong> It holds no key of yours. A staking field is settable only by your own signature.</p>
+            <p style={{ marginTop: "0.7rem" }}><strong>Custody.</strong> It holds no key of yours.</p>
           </div>
           <div>
             <span className="stamp">excluded</span>
-            <p style={{ marginTop: "0.8rem" }}><strong>Advice.</strong> It prices what the chain says. What you do about it is yours.</p>
+            <p style={{ marginTop: "0.7rem" }}><strong>Advice.</strong> It prices; you decide.</p>
           </div>
           <div>
             <span className="stamp">excluded</span>
-            <p style={{ marginTop: "0.8rem" }}><strong>A view of the future.</strong> Every figure is today&apos;s rate on today&apos;s balance.</p>
+            <p style={{ marginTop: "0.7rem" }}><strong>The future.</strong> Today&apos;s rate, today&apos;s balance.</p>
           </div>
           <div>
             <span className="stamp">excluded</span>
-            <p style={{ marginTop: "0.8rem" }}><strong>Completeness.</strong> The total sums costed faults only, so it understates.</p>
+            <p style={{ marginTop: "0.7rem" }}><strong>Completeness.</strong> Costed faults only, so it understates.</p>
           </div>
         </div>
       </section>
@@ -107,19 +97,19 @@ export default function HowPage() {
             <tbody>
               <tr>
                 <td>An oracle</td>
-                <td className="muted">the network publishes its own reward rate, so there is no feed to trust or to break</td>
+                <td className="muted">the network publishes its own rate — no feed to trust, or to break</td>
               </tr>
               <tr>
                 <td>A model in the scan path</td>
-                <td className="muted">the same id read twice gives the same answer twice, and a judge can recompute it</td>
+                <td className="muted">the same id twice gives the same answer twice</td>
               </tr>
               <tr>
                 <td>Floating-point money</td>
-                <td className="muted">integer arithmetic throughout, so a figure cannot drift by a rounding mode</td>
+                <td className="muted">integers throughout — no figure drifts by a rounding mode</td>
               </tr>
               <tr>
                 <td>Your signature</td>
-                <td className="muted">the fix is handed over unsigned; a staking field is settable only by your own key</td>
+                <td className="muted">only your own key can set your staking field</td>
               </tr>
             </tbody>
           </table>
@@ -127,9 +117,8 @@ export default function HowPage() {
       </section>
 
       <section className="section">
-        <p className="kicker">CHECK IT YOURSELF</p>
-        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
-          Three claims, three commands.
+        <h2 style={{ marginTop: "0.4rem", maxWidth: "20ch" }}>
+          Four claims, four commands.
         </h2>
         <div className="table-wrap" style={{ marginTop: "1.1rem" }}>
           <table className="ledger">
@@ -161,17 +150,6 @@ export default function HowPage() {
         </p>
       </section>
 
-      <section className="section">
-        <p className="kicker">AND ON ITSELF</p>
-        <h2 style={{ marginTop: "0.7rem", maxWidth: "19ch" }}>It ran the survey on its own treasury first.</h2>
-        <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
-          Fallow&apos;s account was unstaked. It published that finding to a public Hedera topic,
-          then fixed it — in that order, so the prediction is timestamped before the outcome.
-        </p>
-        <p style={{ marginTop: "1.3rem" }}>
-          <Link className="btn" href="/books">Read its books</Link>
-        </p>
-      </section>
     </main>
   );
 }
