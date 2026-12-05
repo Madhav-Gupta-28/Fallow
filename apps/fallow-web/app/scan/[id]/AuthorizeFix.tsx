@@ -84,7 +84,25 @@ export function AuthorizeFix({ id, findingId }: { id: string; findingId: string 
           message?: string;
         };
         if (!res.ok || !body.schedule || !body.authorize) {
-          setPhase({ s: "error", why: body.message ?? `the server answered ${res.status}` });
+          /*
+           * A schedule that cannot be made must not dead-end the holder.
+           *
+           * Scheduling is a convenience over a fix that is already available
+           * two other ways, and this route can fail for reasons outside it —
+           * the hourly spend cap, a mirror node that will not answer, or a
+           * ScheduleCreate Hedera refuses. One of those refusals,
+           * UNRESOLVABLE_REQUIRED_SIGNERS, has been seen twice and never
+           * reproduced, so it is treated as a thing that can happen rather
+           * than a thing that has been fixed. Either way the message says
+           * what else works instead of leaving a spinner.
+           */
+          setPhase({
+            s: "error",
+            why:
+              (body.message ?? `the server answered ${res.status}`) +
+              " — the fix itself is unaffected: Connect wallet above signs it with a Hedera " +
+              "wallet, or take the unsigned bytes and sign them anywhere.",
+          });
           return;
         }
         const { schedule, authorize } = body;

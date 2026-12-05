@@ -51,26 +51,20 @@ const HSS = "0x000000000000000000000000000000000000016b";
 /** `authorizeSchedule(address)` — HIP-755, consensus node 0.57. */
 const AUTHORIZE = "0xf0637961";
 
-/**
- * Hedera's default, and the reason it is not set explicitly.
- *
- * `setExpirationTime` on a ScheduleCreate belongs to long-term scheduled
- * transactions (HIP-423), and whether that is enabled is a network setting
- * this code does not control. Rather than build a create that a network
- * without it would reject, the default window is used and reported as a
- * default. If a schedule lapses the holder asks again and gets a new one.
- */
-const DEFAULT_WINDOW_SECONDS = 30 * 60;
 
 /**
- * Only reuse a schedule with real time left on it.
+ * How far back the cheap lookup will reuse a schedule from.
  *
- * Reuse saves a cent; handing somebody a schedule that expires while they are
- * reading it costs them a wallet approval that does nothing, which is worse.
- * Hedera's default schedule lifetime is the thirty minutes above, so a
- * twenty-minute reuse window leaves ten minutes of headroom. The cost of
- * being wrong in this direction is one extra ScheduleCreate; the cost of
- * being wrong in the other is a holder paying gas for nothing.
+ * This is an optimisation and nothing rests on the number: it only decides
+ * whether a fee is paid to be told something Hedera would have told us
+ * anyway. An identical create is refused with
+ * IDENTICAL_SCHEDULE_ALREADY_CREATED and the receipt carries the existing
+ * id, so a miss here costs a fee and never correctness.
+ *
+ * It used to be the only guard, and the gap it could not cover was the bug:
+ * a schedule too old for the window and too alive to recreate made the
+ * create fail and the holder see an error for a schedule sitting there
+ * ready.
  */
 const REUSE_WINDOW_SECONDS = 20 * 60;
 
@@ -126,6 +120,9 @@ async function existing(
   for (const s of body?.schedules ?? []) {
     if (s.memo !== memo) continue;
     if (s.deleted) continue;
+    // A schedule that has run is worth nothing: authorising it costs gas and
+    // changes nothing, and reading it back would say "executed" for a fix
+    // that was never applied this time.
     if (s.executed_timestamp) continue;
     const created = Math.floor(Number(String(s.consensus_timestamp ?? "0").split(".")[0]));
     if (!Number.isFinite(created) || created <= 0) continue;
@@ -133,6 +130,19 @@ async function existing(
     return s.schedule_id ?? null;
   }
   return null;
+}
+
+/** True when this schedule has already run, and is therefore worth nothing. */
+async function spent(mirror: MirrorClient, scheduleId: string): Promise<boolean> {
+  try {
+    const row = await mirror.get<ScheduleRow>(`/schedules/${scheduleId}`);
+    return Boolean(row?.executed_timestamp);
+  } catch {
+    // Unknown is treated as usable: the alternative is refusing a good
+    // schedule because the mirror node blinked, and the holder can see
+    // whether it executed either way.
+    return false;
+  }
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -226,7 +236,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const held = await recall(lock);
     const id = (held?.body as { scheduleId?: string } | undefined)?.scheduleId;
-    if (id) {
+    // Checked against the chain even here: the cache only remembers that a
+    // schedule was made, not whether it has since been used up.
+    if (id && !(await spent(mirror, id))) {
       scheduleId = id;
       reused = true;
     }
@@ -303,16 +315,96 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const client = (NETWORK === "mainnet" ? Client.forMainnet() : Client.forTestnet())
         .setOperator(AccountId.fromString(AGENT), key);
 
-      try {
+      /*
+       * Hedera deduplicates against EXECUTED schedules too.
+       *
+       * A schedule for this account and finding ran twenty-seven minutes
+       * earlier; the account was changed back; and an identical create then
+       * returned IDENTICAL_SCHEDULE_ALREADY_CREATED pointing at that spent
+       * schedule. Authorising it would have cost gas and done nothing, the
+       * status read would have said `executed: true`, and the page would have
+       * reported "the fix is applied" over an account that was still broken.
+       * Reporting success for something that did not happen is the one
+       * failure this project exists to argue against.
+       *
+       * Dedupe is still wanted for a LIVE schedule — it is what makes a
+       * second click free. So the inner memo is kept stable on the first
+       * attempt, and only made distinct if the answer that comes back is a
+       * spent one. `salt` is that second attempt.
+       */
+      const attempt = async (salt: string | null): Promise<string> => {
         const { tx } = buildRemedy(finding.remedy);
-        const out = await new ScheduleCreateTransaction()
-          .setScheduledTransaction(tx.setTransactionMemo(`fallow:fix:${finding.id}`))
+        const innerMemo = salt ? `fallow:fix:${finding.id}:${salt}` : `fallow:fix:${finding.id}`;
+        const create = new ScheduleCreateTransaction()
+          .setScheduledTransaction(tx.setTransactionMemo(innerMemo))
           .setScheduleMemo(memo)
-          .setMaxTransactionFee(new Hbar(2))
-          .execute(client);
-        const receipt = await out.getReceipt(client);
+          /*
+           * Name the payer of the scheduled transaction explicitly.
+           *
+           * Left unset, the scheduled body carries no payer and Hedera has to
+           * infer whose key is required. Two creates failed with
+           * UNRESOLVABLE_REQUIRED_SIGNERS — "one or more required signers
+           * could not be resolved" — which is exactly that shape. Naming the
+           * agent removes the inference: the required signers are this
+           * account, as payer, and the holder, whose account is being
+           * changed. Fallow pays either way; this only writes down what was
+           * already true.
+           */
+          .setPayerAccountId(AccountId.fromString(AGENT))
+          .setMaxTransactionFee(new Hbar(2));
+
+        /*
+         * Hedera deduplicates schedules itself, and says so with an id.
+         *
+         * An identical ScheduleCreate while one is still live is refused with
+         * IDENTICAL_SCHEDULE_ALREADY_CREATED — and the receipt for that
+         * refusal carries the EXISTING schedule's id. Treating it as a
+         * failure threw away the answer and showed the holder an error for a
+         * schedule that was sitting there ready to authorise.
+         *
+         * It also removes the window problem entirely. Reuse was read from
+         * the mirror node with a twenty-minute cut-off, which left a dead
+         * zone: between twenty and thirty minutes a schedule was too old to
+         * reuse and too alive to recreate. The chain lookup above is now only
+         * an optimisation that avoids paying a fee; this is what makes the
+         * answer correct.
+         */
+        let receipt: { scheduleId?: { toString(): string } | null };
+        try {
+          const out = await create.execute(client);
+          receipt = await out.getReceipt(client);
+        } catch (err) {
+          /*
+           * `transactionReceipt`, not `receipt`.
+           *
+           * The SDK's ReceiptStatusError carries the receipt under
+           * `transactionReceipt`; a first attempt at this read `receipt`,
+           * which is always undefined, so the catch never fired and the
+           * holder still saw an error for a schedule that existed. Read off
+           * the class rather than guessed the second time.
+           */
+          const e = err as {
+            status?: { toString(): string };
+            transactionReceipt?: { scheduleId?: { toString(): string } | null };
+          };
+          const already = e.status?.toString() === "IDENTICAL_SCHEDULE_ALREADY_CREATED";
+          if (!already || !e.transactionReceipt?.scheduleId) throw err;
+          receipt = e.transactionReceipt;
+          reused = true;
+        }
+
         if (!receipt.scheduleId) throw new Error("the receipt carried no schedule id");
-        scheduleId = receipt.scheduleId.toString();
+        return receipt.scheduleId.toString();
+      };
+
+      try {
+        scheduleId = await attempt(null);
+        if (await spent(mirror, scheduleId)) {
+          // The stable memo collided with a schedule that has already run.
+          // One more, made distinct by the clock, which cannot collide.
+          reused = false;
+          scheduleId = await attempt(String(now));
+        }
         // Published before the response, so a retry arriving while the mirror
         // node is still indexing is answered rather than charged for.
         await remember(lock, { body: { scheduleId }, transaction: scheduleId, payer: AGENT });
@@ -335,6 +427,36 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const num = BigInt(scheduleId.split(".")[2] ?? "0");
   const evmAddress = "0x" + num.toString(16).padStart(40, "0");
 
+  /*
+   * How old this schedule is — which is a fact — and not how long it has
+   * left, which is not.
+   *
+   * Two guesses were made here and both were wrong. The first reported
+   * `now + thirty minutes` for every schedule, including reused ones that
+   * had four minutes left. The second computed an expiry from the creation
+   * time plus thirty minutes, and that is where the guess really was:
+   * Hedera's `/schedules/{id}` returns `expiration_time: null`, and a
+   * schedule measured at 30.8 minutes old was still live enough that an
+   * identical create was refused. So the lifetime is not thirty minutes, or
+   * not only thirty minutes, and nothing available here says what it is.
+   *
+   * A countdown nobody can source is worse than no countdown: the second
+   * version reported MINUS twenty-seven seconds for a schedule that was
+   * working, and refused to let the holder authorise it. So the age is
+   * reported, the expiry is not claimed, and the one real check is whether
+   * the schedule has executed — which `/api/schedule/{id}` reads from the
+   * chain after the holder authorises.
+   */
+  let ageSeconds: number | null = null;
+  try {
+    const row = await mirror.get<ScheduleRow>(`/schedules/${scheduleId}`);
+    const created = Math.floor(Number(String(row?.consensus_timestamp ?? "0").split(".")[0]));
+    if (Number.isFinite(created) && created > 0) ageSeconds = Math.max(0, now - created);
+  } catch {
+    // The mirror node trails consensus, so one created a second ago may not
+    // be there yet. An unknown age is reported as unknown.
+  }
+
   return json({
     asked,
     finding: { id: finding.id, title: finding.title },
@@ -344,7 +466,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       evmAddress,
       /** True when an unexecuted schedule for this exact fix already existed. */
       reused,
-      expiresAboutAt: now + DEFAULT_WINDOW_SECONDS,
+      /** Seconds since this schedule was created, or null if not indexed yet. */
+      ageSeconds,
       hashscan: `https://hashscan.io/${NETWORK}/schedule/${scheduleId}`,
     },
     /** Send exactly this from the holder's own wallet, on chain 295. */
