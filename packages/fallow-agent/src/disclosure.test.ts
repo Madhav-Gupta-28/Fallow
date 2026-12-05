@@ -102,7 +102,8 @@ test("USDC in an amount we do not quote is disclosed", async () => {
   }]);
   assert.equal(r.uncounted.length, 1);
   assert.equal(r.uncounted[0]?.payer, "0.0.66666", "read from the token transfers, not the HBAR ones");
-  assert.equal(r.uncounted[0]?.usdcUnits, 25_000n, "shown in the asset it arrived in");
+  assert.equal(r.uncounted[0]?.token?.units, 25_000n, "shown in the asset it arrived in");
+  assert.equal(r.uncounted[0]?.token?.id, USDC);
   assert.equal(r.uncounted[0]?.amountTinybar, 0n, "no HBAR moved, so no HBAR is claimed");
 });
 
@@ -144,4 +145,47 @@ test("a payer with no account id, as an EVM alias has, is disclosed", async () =
   }]);
   assert.equal(accountedFor(r), 1);
   assert.equal(r.uncounted[0]?.payer, "unidentified");
+});
+
+test("a credit in a token this agent quotes no price in is disclosed", async () => {
+  // The commit written to end silent drops did not end them: the token path
+  // was special-cased to USDC, so every other token fell out of the bottom of
+  // the loop in silence — the same shape as the bug it was fixing.
+  const r = await reconcile([{
+    transaction_id: "tx-other-token", consensus_timestamp: "1.0", result: "SUCCESS", nonce: 0,
+    transfers: [{ account: "0.0.10571514", amount: -404_947 }],
+    token_transfers: [
+      { token_id: "0.0.731861", account: "0.0.99999", amount: -50_000_000 },
+      { token_id: "0.0.731861", account: AGENT, amount: 50_000_000 },
+    ],
+  }]);
+  assert.equal(accountedFor(r), 1, "money arrived; the books cannot be mute about it");
+  assert.equal(r.received.length, 0, "and it is certainly not revenue");
+  assert.equal(r.uncounted[0]?.payer, "0.0.99999");
+  assert.equal(r.uncounted[0]?.token?.id, "0.0.731861");
+  assert.equal(r.uncounted[0]?.token?.decimals, null, "it does not pretend to know the scale");
+  assert.equal(r.uncounted[0]?.amountTinybar, 0n, "no HBAR moved, so no HBAR is claimed");
+});
+
+test("a token arriving alongside the HBAR price is still disclosed", async () => {
+  // The old shape nested the token logic inside `credit <= 0n`, so a
+  // transaction that paid the price in HBAR and also sent a token had the
+  // token skipped: the HBAR branch had already claimed the transaction. The
+  // sale must be counted AND the token must be listed — not one or the other.
+  const r = await reconcile([{
+    transaction_id: "tx-both", consensus_timestamp: "1.0", result: "SUCCESS", nonce: 0,
+    transfers: [
+      { account: "0.0.802", amount: 100_000 },
+      { account: "0.0.10890485", amount: -19_258_557 },
+      { account: AGENT, amount: 19_158_557 },
+    ],
+    token_transfers: [
+      { token_id: "0.0.731861", account: "0.0.10890485", amount: -7_000_000 },
+      { token_id: "0.0.731861", account: AGENT, amount: 7_000_000 },
+    ],
+  }]);
+  assert.equal(r.received.length, 1, "the HBAR sale is a sale");
+  assert.equal(r.receivedTinybar, PRICE, "and is counted once, at the price");
+  assert.equal(r.uncounted.length, 1, "the token alongside it is not swallowed");
+  assert.equal(r.uncounted[0]?.token?.id, "0.0.731861");
 });

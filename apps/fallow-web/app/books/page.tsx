@@ -218,11 +218,14 @@ export default async function BooksPage() {
                       <tr key={`${u.payer}:${i}`}>
                         <td className="typed" style={{ fontSize: 14 }}>{u.payer}</td>
                         <td className="num">
-                          {/* In the asset it arrived in. A USDC credit reported
-                              in HBAR would be a second, quieter misstatement. */}
-                          {u.usdcUnits === undefined
+                          {/* In the asset it arrived in. A token credit reported
+                              in HBAR would be a second, quieter misstatement, and
+                              a scale this page cannot know is not invented. */}
+                          {u.token === undefined
                             ? `${hbar(u.amountTinybar)} ℏ`
-                            : `${(Number(u.usdcUnits) / 1_000_000).toFixed(6)} USDC`}
+                            : u.token.decimals === null
+                              ? `${u.token.units} units · token ${u.token.id}`
+                              : `${(Number(u.token.units) / 10 ** u.token.decimals).toFixed(u.token.decimals)} · token ${u.token.id}`}
                         </td>
                         <td className="muted" style={{ fontSize: 14 }}>{u.why}</td>
                       </tr>

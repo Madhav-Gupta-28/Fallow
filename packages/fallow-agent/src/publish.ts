@@ -320,9 +320,22 @@ export type RevenueLine = {
 export type UncountedCredit = {
   /** "unidentified" when the transaction names nobody who could have paid it. */
   readonly payer: string;
+  /** Tinybar, and 0n when the credit did not arrive in HBAR at all. */
   readonly amountTinybar: bigint;
-  /** Set when the credit arrived in USDC, so it is not reported as HBAR. */
-  readonly usdcUnits?: bigint;
+  /**
+   * Set when the credit arrived as a token rather than in HBAR.
+   *
+   * A token credit reported in HBAR would be a second, quieter misstatement,
+   * and a field named for USDC would rebuild the very asymmetry that hid the
+   * first real customer — so this says which token, in its own units, and
+   * admits when it does not know the scale.
+   */
+  readonly token?: {
+    readonly id: string;
+    readonly units: bigint;
+    /** 6 for the USDC this agent quotes; null for a token it knows nothing about. */
+    readonly decimals: number | null;
+  };
   readonly transactionId: string;
   readonly why: string;
 };
@@ -451,57 +464,91 @@ export async function reconcileRevenue(
      * choice means — so one USDC scan is worth one HBAR scan by our own
      * published terms, and no oracle has to be trusted to say so.
      */
-    let tokenPayer: string | undefined;
-    if (credit <= 0n && usdcToken && usdcUnitPrice > 0n) {
-      const legs = (t.token_transfers ?? []).filter((x) => x.token_id === usdcToken);
-      const units = legs
-        .filter((x) => x.account === agentAccount)
-        .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
-      const sender = legs
-        .filter((x) => x.account !== agentAccount && tinybar(x.amount ?? 0) < 0n)
+    /*
+     * Every token that credited this account, handled before the HBAR.
+     *
+     * It was written the other way round — a USDC special case nested inside
+     * `credit <= 0n` — and that shape leaked twice. A token the agent quotes
+     * no price in fell out of the bottom of the loop, and a token arriving in
+     * the same transaction as HBAR was skipped entirely because the HBAR
+     * branch had already claimed the transaction. Both dropped money in
+     * silence, which is the fault this whole disclosure exists to end.
+     *
+     * So the tokens are read first and unconditionally. Exactly one of them
+     * can be a sale — the USDC price this agent publishes — and every other
+     * token credit is listed with its reason whatever the HBAR side did.
+     */
+    const inbound = new Map<string, bigint>();
+    for (const leg of t.token_transfers ?? []) {
+      const units = tinybar(leg.amount ?? 0);
+      if (leg.account !== agentAccount || units <= 0n) continue;
+      const id = leg.token_id ?? "";
+      inbound.set(id, (inbound.get(id) ?? 0n) + units);
+    }
+
+    /*
+     * The payer of a token payment is in the token transfer list.
+     *
+     * Reading it from the HBAR debits names the facilitator, because on a
+     * facilitator-settled USDC payment the only HBAR that moves is the
+     * network fee it pays. That is how the first USDC customer was briefly
+     * credited to 0.0.10571514 — an account that has never bought anything,
+     * listed on the page as one of three customers.
+     */
+    const senderOf = (id: string) =>
+      (t.token_transfers ?? [])
+        .filter((x) => x.token_id === id && x.account !== agentAccount && tinybar(x.amount ?? 0) < 0n)
         .sort((a, b) => Number(tinybar(a.amount ?? 0) - tinybar(b.amount ?? 0)))[0]?.account;
-      if (units === usdcUnitPrice) {
-        credit = usdcEquivalentTinybar;
-        /*
-         * The payer of a token payment is in the token transfer list.
-         *
-         * Reading it from the HBAR debits names the facilitator, because on
-         * a facilitator-settled USDC payment the only HBAR that moves is the
-         * network fee it pays. That is how the first USDC customer was
-         * briefly credited to 0.0.10571514 — an account that has never
-         * bought anything, listed on the page as one of three customers.
-         */
-        tokenPayer = sender;
-        if (!tokenPayer) {
-          uncounted.push({
-            payer: "unidentified",
-            amountTinybar: credit,
-            usdcUnits: units,
-            transactionId: t.transaction_id ?? "",
-            why: "the price quoted, paid in USDC, but no sender is named in the token transfers",
-          });
-          continue;
-        }
-      } else if (units > 0n) {
-        /*
-         * USDC in an amount we do not quote.
-         *
-         * The HBAR side of this was disclosed and the USDC side was not, which
-         * is the same one-directional blindness in a second place: a buyer who
-         * overpaid in USDC left no trace anywhere, because the credit this
-         * function reads is the HBAR credit and that is zero on a
-         * facilitator-settled token payment.
-         */
+
+    /*
+     * A payment in USDC is still a payment.
+     *
+     * Fallow quotes two prices for the same scan and lets the buyer choose,
+     * and this reconciler read only the HBAR leg. The first customer who was
+     * not us took the USDC one — ten thousand units of 0.0.456858, which is
+     * the published price to the unit — and the books could not see a cent
+     * of it: the HBAR credit on that transaction is zero, because the only
+     * HBAR that moved was the facilitator paying the network fee.
+     *
+     * It is counted at the price we quote for it rather than at a market
+     * rate. The two quotes ARE the same price — that is what offering a
+     * choice means — so one USDC scan is worth one HBAR scan by our own
+     * published terms, and no oracle has to be trusted to say so.
+     */
+    let tokenPayer: string | undefined;
+    if (credit <= 0n && usdcToken && usdcUnitPrice > 0n && inbound.get(usdcToken) === usdcUnitPrice) {
+      credit = usdcEquivalentTinybar;
+      tokenPayer = senderOf(usdcToken);
+      inbound.delete(usdcToken);
+      if (!tokenPayer) {
         uncounted.push({
-          payer: sender ?? "unidentified",
+          payer: "unidentified",
           amountTinybar: 0n,
-          usdcUnits: units,
+          token: { id: usdcToken, units: usdcUnitPrice, decimals: 6 },
           transactionId: t.transaction_id ?? "",
-          why: "USDC arrived in an amount this agent does not quote",
+          why: "the price quoted, paid in USDC, but no sender is named in the token transfers",
         });
         continue;
       }
     }
+
+    // Whatever token is left did not buy anything. Counting it is out of the
+    // question — a price has to be one the agent quoted in advance — but money
+    // reached the account, so the account says so.
+    for (const [id, units] of inbound) {
+      uncounted.push({
+        payer: senderOf(id) ?? "unidentified",
+        amountTinybar: 0n,
+        token: { id, units, decimals: id === usdcToken ? 6 : null },
+        transactionId: t.transaction_id ?? "",
+        why:
+          id === usdcToken
+            ? "USDC arrived in an amount this agent does not quote"
+            : "a token this agent quotes no price in",
+      });
+    }
+
+    // No HBAR arrived. Any token that did is disclosed above.
     if (credit <= 0n) continue;
 
     /*

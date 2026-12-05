@@ -82,8 +82,8 @@ export type Reconciliation = {
   readonly uncounted: ReadonlyArray<{
     payer: string;
     amountTinybar: string;
-    /** Present when the credit arrived in USDC, so the page can say so. */
-    usdcUnits?: string;
+    /** Present when the credit arrived as a token, so the page can say which. */
+    token?: { id: string; units: string; decimals: number | null };
     why: string;
   }>;
   readonly transactions: number;
@@ -315,7 +315,9 @@ async function computeBooks(): Promise<BooksView> {
         uncounted: rev.uncounted.map((u) => ({
           payer: u.payer,
           amountTinybar: u.amountTinybar.toString(),
-          ...(u.usdcUnits === undefined ? {} : { usdcUnits: u.usdcUnits.toString() }),
+          ...(u.token === undefined
+            ? {}
+            : { token: { id: u.token.id, units: u.token.units.toString(), decimals: u.token.decimals } }),
           why: u.why,
         })),
         transactions: r.transactions,
