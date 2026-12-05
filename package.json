@@ -21,7 +21,8 @@
     "prove:retry": "node --env-file=.env.local scripts/retry-test.ts",
     "prove:unsigned": "node scripts/verify-fix.mjs",
     "prove:browser": "node --env-file=.env.local scripts/prove-browser-pay.ts",
-    "prove:memoless": "node --env-file=.env.local scripts/prove-memoless-watch.ts"
+    "prove:memoless": "node --env-file=.env.local scripts/prove-memoless-watch.ts",
+    "prove:schedule": "node --env-file=.env.local scripts/prove-schedule-fix.ts"
   },
   "license": "MIT",
   "devDependencies": {
