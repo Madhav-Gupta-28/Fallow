@@ -8,9 +8,11 @@
 import { AgentSigner } from "@fallow/agent/signer";
 import { Publisher, reconcileCosts, reconcileRevenue } from "@fallow/agent/publish";
 import {
-  activeWatches, blueprintDigest, decideSpend, observe, reduceBooks, replayTopic,
-  runPass, sustainability, orderingProblems, measuredUnitCost, scanForReceipts,
-  scanRelated, type Observation, type Record_,
+  activeWatches, blueprintDigest, decideSpend, findWatchSales, observe, reduceBooks,
+  replayTopic, runPass, sustainability, orderingProblems, measuredUnitCost,
+  scanForReceipts, scanRelated, tinybarFromEnv, watchesAlreadyRecorded,
+  DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+  type Observation, type Record_,
 } from "@fallow/agent";
 import { MirrorClient, MAINNET_MIRROR, TESTNET_MIRROR, networkFromChain, detect, snapshotFromChain } from "@fallow/mirror";
 import { bestNode, buildBlueprint, DEFAULT_POLICY, rewardCap, tinybar, type Finding } from "@fallow/core";
@@ -133,11 +135,10 @@ const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
  * sale — most obviously the operator's own seed funding, which is a transfer
  * in and not income.
  */
-const PRICES = new Set<bigint>(
-  [process.env["FALLOW_PRICE_TINYBAR"], process.env["FALLOW_WATCH_TINYBAR"]]
-    .filter((x): x is string => Boolean(x))
-    .map((x) => BigInt(x)),
-);
+const PRICES = new Set<bigint>([
+  tinybarFromEnv("FALLOW_PRICE_TINYBAR", DEFAULT_SCAN_TINYBAR),
+  tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR),
+]);
 
 const SELF = new Set((process.env["FALLOW_SELF_ACCOUNTS"] ?? "").split(",").map((x) => x.trim()).filter(Boolean));
 
@@ -439,7 +440,7 @@ async function sellWatch() {
 
   const agent = process.env["FALLOW_AGENT_ACCOUNT"];
   if (!agent) throw new Error("FALLOW_AGENT_ACCOUNT is not set");
-  const price = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
+  const price = tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR);
   const paid = txs.find((t) => {
     if (t.result !== "SUCCESS") return false;
     const credit = (t.transfers ?? [])
@@ -500,61 +501,6 @@ async function sellWatch() {
  *   pnpm agent watch-pass [--dry]
  */
 
-/**
- * Watch payments the topic has no WATCH record for.
- *
- * The memo is the instruction: `fallow:watch:<account>`. Reading it off the
- * chain rather than from a request means a buyer never has to be believed —
- * they paid, and they said in the payment itself what they were paying for.
- */
-async function findUnsoldWatches(
-  agent: string,
-  records: readonly { record: Record_ }[],
-): Promise<{ target: string; payer: string; txId: string; paidAt: number }[]> {
-  const already = new Set<string>();
-  for (const { record } of records) {
-    if (record.type === "WATCH") already.add(record.txId);
-  }
-
-  const price = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
-  const { items } = await mc.paginate<{
-    transaction_id?: string;
-    result?: string;
-    consensus_timestamp?: string;
-    memo_base64?: string | null;
-    transfers?: { account?: string; amount?: number | string }[];
-  }>(`/transactions?account.id=${agent}&limit=100&order=desc`, "transactions", 5);
-
-  const out: { target: string; payer: string; txId: string; paidAt: number }[] = [];
-  for (const t of items) {
-    if (t.result !== "SUCCESS") continue;
-    const memo = t.memo_base64 ? Buffer.from(t.memo_base64, "base64").toString("utf8") : "";
-    const m = /^fallow:watch:(\d+\.\d+\.\d+)$/.exec(memo.trim());
-    if (!m) continue;
-
-    const credit = (t.transfers ?? [])
-      .filter((x) => x.account === agent)
-      .reduce((a, x) => a + BigInt(Math.trunc(Number(x.amount ?? 0))), 0n);
-    if (credit < price) continue;
-
-    const txId = String(t.transaction_id ?? "");
-    if (!txId || already.has(txId)) continue;
-
-    const payer =
-      (t.transfers ?? [])
-        .filter((x) => x.account !== agent && Number(x.amount ?? 0) < 0)
-        .sort((a, b) => Number(a.amount ?? 0) - Number(b.amount ?? 0))[0]?.account ?? "unknown";
-
-    out.push({
-      target: m[1]!,
-      payer,
-      txId,
-      paidAt: Math.floor(Number(String(t.consensus_timestamp).split(".")[0])),
-    });
-  }
-  return out;
-}
-
 async function watchPass() {
   const dry = process.argv.includes("--dry");
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -571,25 +517,64 @@ async function watchPass() {
    * gets nothing until someone notices — which is the same neglect this
    * product is sold to fix, pointed at its own customers.
    *
-   * So the pass reads what the agent has been paid, matches the memo, and
-   * writes the subscriptions itself. Matching on the memo rather than on the
-   * amount alone is what lets a scan payment and a watch payment of the same
-   * price be told apart.
+   * So the pass reads what the agent has been paid and writes the
+   * subscriptions itself, using the one definition of a watch purchase in
+   * `@fallow/agent/sales` — the same one the web deployment reads to show a
+   * payment the topic has not caught up with. Two definitions of what was
+   * bought is exactly how a buyer ends up told they are watched by one of
+   * them and not watched by the other.
    */
-  const unacknowledged = await findUnsoldWatches(agent, replay.records);
+  const unacknowledged = await findWatchSales(
+    mc,
+    agent,
+    tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR),
+    watchesAlreadyRecorded(replay.records),
+  );
+  /*
+   * A second purchase adds thirty days; it does not reset them.
+   *
+   * `expires` was always `paidAt + thirty days`, and `activeWatches` keeps
+   * the latest expiry per target, so buying again on day two bought one extra
+   * day: two payments, thirty-one days of checks. That is the same shape of
+   * fault as the one this change exists to fix — money taken, product not
+   * delivered — just quieter, because the buyer is watched either way and has
+   * to be counting to notice.
+   *
+   * So a term starts where the current one ends, and only starts at the
+   * payment when there is nothing to extend. The figures are taken from the
+   * records in hand rather than from a running total, so running the pass
+   * twice cannot stack the same payment twice: a payment already acknowledged
+   * is excluded by `watchesAlreadyRecorded` above.
+   */
+  const standing = new Map<string, number>();
+  for (const { record } of replay.records) {
+    if (record.type !== "WATCH") continue;
+    const expires = Number(record.expires);
+    if (!Number.isFinite(expires)) continue;
+    standing.set(record.target, Math.max(standing.get(record.target) ?? 0, expires));
+  }
+  const termFor = (u: { target: string; paidAt: number }) => {
+    const from = Math.max(standing.get(u.target) ?? 0, u.paidAt);
+    const expires = from + WATCH_TERM_SECONDS;
+    standing.set(u.target, expires);
+    return expires;
+  };
+
   if (unacknowledged.length > 0 && !dry) {
     const signer = AgentSigner.fromEnv();
     try {
       const pub = new Publisher({ signer, topicId: requireTopic(), mirror: mc });
-      for (const u of unacknowledged) {
+      // Oldest first, so consecutive terms are written in the order bought.
+      for (const u of [...unacknowledged].sort((a, b) => a.paidAt - b.paidAt)) {
+        const expires = termFor(u);
         const out = await pub.publish(
           { type: "WATCH", ts: String(u.paidAt), target: u.target, payer: u.payer,
-            expires: String(u.paidAt + 30 * 86_400), txId: u.txId },
+            expires: String(expires), txId: u.txId },
           { paid: true },
         );
         console.log(
           out.published
-            ? `activated watch on ${u.target} for ${u.payer} (seq ${out.result.sequenceNumber})`
+            ? `activated watch on ${u.target} for ${u.payer}, bound by the ${u.boundBy} (seq ${out.result.sequenceNumber})`
             : `could NOT activate ${u.target}: ${out.decision.reason}`,
         );
       }
@@ -598,8 +583,12 @@ async function watchPass() {
     }
     replay = await replayTopic(mc, requireTopic());
   } else if (unacknowledged.length > 0) {
-    for (const u of unacknowledged) {
-      console.log(`--dry: would activate a watch on ${u.target} for ${u.payer}`);
+    for (const u of [...unacknowledged].sort((a, b) => a.paidAt - b.paidAt)) {
+      const expires = termFor(u);
+      console.log(
+        `--dry: would activate a watch on ${u.target} for ${u.payer}, ` +
+          `bound by the ${u.boundBy}, until ${new Date(expires * 1000).toISOString().slice(0, 10)}`,
+      );
     }
   }
 

@@ -1,4 +1,8 @@
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
+import {
+  tinybarFromEnv, watchSaleFrom, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR,
+  WATCH_TERM_SECONDS,
+} from "@fallow/agent";
 import { runScan, ScanFailed } from "@/lib/scan";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +39,8 @@ export const dynamic = "force-dynamic";
  */
 
 const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
-const PRICE = BigInt(process.env["FALLOW_PRICE_TINYBAR"] ?? "19158557");
+const PRICE = tinybarFromEnv("FALLOW_PRICE_TINYBAR", DEFAULT_SCAN_TINYBAR);
+const WATCH_PRICE = tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR);
 const MIRROR = process.env["FALLOW_MIRROR"] ?? MAINNET_MIRROR;
 
 /** How long after a payment the scan can still be claimed. */
@@ -45,6 +50,7 @@ const json = (b: unknown, status = 200) =>
   Response.json(b, { status, headers: { "cache-control": "no-store" } });
 
 type MirrorTx = {
+  transaction_id?: string;
   result?: string;
   consensus_timestamp?: string;
   /** The transaction memo, base64 as the mirror node returns it. */
@@ -59,6 +65,16 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const id = (url.searchParams.get("id") ?? "").trim();
   const tx = (url.searchParams.get("tx") ?? "").trim();
+  /*
+   * Which product is being claimed.
+   *
+   * This used to not exist, and its absence was the whole of the watch bug.
+   * The route only ever delivered a scan, so a buyer who paid for a watch
+   * through an injected wallet was answered "Paid, and verified against the
+   * chain" and handed a reading — of a hardcoded account, as it happens. They
+   * were not told nothing had happened; they were told it had worked.
+   */
+  const want = (url.searchParams.get("product") ?? "scan") === "watch" ? "watch" : "scan";
 
   if (!id) return json({ error: "bad-request", message: "which id should be scanned?" }, 400);
   if (!AGENT) return json({ error: "not-configured", message: "no agent account is set" }, 503);
@@ -253,9 +269,93 @@ export async function GET(req: Request) {
     );
   }
 
+  /*
+   * What this payment actually credited, not what the price list says.
+   *
+   * This field reported `PRICE` — the reading's price — whatever had been
+   * paid, so a watch payment of one tinybar more was reported back as a
+   * reading's worth. A receipt that prints a constant instead of the figure
+   * it read is not a receipt.
+   */
+  const credited = (paid.transfers ?? [])
+    .filter((t) => t.account === AGENT)
+    .reduce((a, t) => a + BigInt(Math.trunc(Number(t.amount ?? 0))), 0n);
+
   const payer = (paid.transfers ?? [])
     .filter((t) => t.account !== AGENT && Number(t.amount ?? 0) < 0)
     .sort((a, b) => Number(a.amount ?? 0) - Number(b.amount ?? 0))[0]?.account;
+
+  /*
+   * A watch, decided by the same rule the agent will decide it by.
+   *
+   * `watchSaleFrom` is imported rather than reimplemented on purpose. The
+   * agent's key-holding pass reads it to decide what to write to the topic,
+   * and this route reads it to tell the buyer what was bought. If the two
+   * disagreed, a buyer could be told here that they are watched and find no
+   * record afterwards — which is the failure this whole change exists to
+   * close, reintroduced one layer up.
+   *
+   * Nothing is written here. This deployment holds no agent key, by design,
+   * so what it can honestly say is what the chain now shows and what follows
+   * from it: the register reads the same payments straight off the chain, so
+   * the buyer appears there immediately rather than waiting for a key-holder.
+   */
+  let watch: {
+    target: string;
+    payer: string;
+    boundBy: "memo" | "amount";
+    expires: number;
+    tinybar: string;
+    onTopicYet: false;
+  } | null = null;
+
+  if (want === "watch") {
+    const sale = watchSaleFrom(
+      { ...paid, transaction_id: normalised },
+      AGENT,
+      WATCH_PRICE,
+    );
+    if (!sale) {
+      const credit = (paid.transfers ?? [])
+        .filter((t) => t.account === AGENT)
+        .reduce((a, t) => a + BigInt(Math.trunc(Number(t.amount ?? 0))), 0n);
+      return json(
+        {
+          error: "not-a-watch",
+          message:
+            `that payment credited ${credit} tinybar and a watch costs exactly ${WATCH_PRICE}. ` +
+            "A watch costs one tinybar more than a reading, and with no memo that tinybar is " +
+            "the only thing saying which of the two was bought.",
+          paid: { transaction: normalised, tinybar: String(credit) },
+          watchTinybar: String(WATCH_PRICE),
+        },
+        402,
+      );
+    }
+    if (sale.target !== id) {
+      return json(
+        {
+          error: "wrong-id",
+          message:
+            `that payment buys a watch on ${sale.target} and this request asks for ${id}. ` +
+            (sale.boundBy === "memo"
+              ? "The memo names the account, and it buys that one and nothing else."
+              : "The payment carried no memo, so the account watched is the account that paid."),
+          bought: sale.target,
+          asked: id,
+        },
+        402,
+      );
+    }
+    watch = {
+      target: sale.target,
+      payer: sale.payer,
+      boundBy: sale.boundBy,
+      expires: sale.paidAt + WATCH_TERM_SECONDS,
+      tinybar: String(sale.tinybar),
+      onTopicYet: false,
+    };
+  }
 
   // Delivered either way — the work was paid for. But a payer we have
   // declared as one of our own is not a counterparty, and the page should
@@ -271,14 +371,18 @@ export async function GET(req: Request) {
       paid: {
         transaction: normalised,
         payer: payer ?? null,
-        tinybar: String(PRICE),
+        tinybar: String(credited),
         external,
         consensusTimestamp: paid.consensus_timestamp,
         verifiedAgainst: "the mirror node, not this request",
         boundBy: bought
           ? `the memo ${JSON.stringify(memo)}, which names this id`
-          : "nothing — this payment carried no memo, as an EVM transfer cannot",
+          : watch
+            ? `the amount — ${credited} tinybar is the watch price, and this payment carried ` +
+              "no memo because an EVM transfer cannot"
+            : "nothing — this payment carried no memo, as an EVM transfer cannot",
       },
+      watch,
       blueprint,
       read: { ...meta, requests },
     });

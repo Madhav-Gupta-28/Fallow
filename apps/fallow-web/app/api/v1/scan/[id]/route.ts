@@ -3,6 +3,7 @@ import type { x402HTTPResourceServer } from "@x402/core/server";
 import { runScan, ScanFailed } from "@/lib/scan";
 import { alreadySettled, recall, remember, scope, tooWeakToBeUnique } from "@/lib/idempotency";
 import { bookRevenue } from "@/lib/revenue";
+import { tinybarFromEnv, DEFAULT_SCAN_TINYBAR } from "@fallow/agent";
 
 /*
  * Never cached, unlike the pages.
@@ -40,7 +41,7 @@ const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
 const NETWORK = (process.env["HEDERA_NETWORK"] ?? "testnet") === "mainnet"
   ? "hedera:mainnet" as const
   : "hedera:testnet" as const;
-const PRICE_TINYBAR = process.env["FALLOW_PRICE_TINYBAR"] ?? "19158557";
+const PRICE_TINYBAR = String(tinybarFromEnv("FALLOW_PRICE_TINYBAR", DEFAULT_SCAN_TINYBAR));
 
 let cached: Promise<x402HTTPResourceServer> | null = null;
 

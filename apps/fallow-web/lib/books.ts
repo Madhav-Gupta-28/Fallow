@@ -1,6 +1,7 @@
 import { memo } from "./memo.ts";
 import { USDC } from "@fallow/x402/server";
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
+import { tinybarFromEnv, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR } from "@fallow/agent";
 import {
   costPerFinding, DEFAULT_SPEND_POLICY, measuredUnitCost, orderingProblems, reduceBooks,
   replayTopic, sustainability, UNIT_COSTS,
@@ -43,8 +44,8 @@ const BATCH_SIZE = Number(process.env["FALLOW_BATCH_SIZE"] ?? 100);
  * because an oracle in the revenue figure would be a thing a judge has to
  * trust rather than check.
  */
-const PRICE_TINYBAR = BigInt(process.env["FALLOW_PRICE_TINYBAR"] ?? "19158557");
-const WATCH_TINYBAR = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
+const PRICE_TINYBAR = tinybarFromEnv("FALLOW_PRICE_TINYBAR", DEFAULT_SCAN_TINYBAR);
+const WATCH_TINYBAR = tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR);
 const PRICES: ReadonlySet<bigint> = new Set([PRICE_TINYBAR, WATCH_TINYBAR]);
 const USDC_UNIT_PRICE = BigInt(process.env["FALLOW_PRICE_USDC_UNITS"] ?? "10000");
 const NETWORK_ID = MIRROR.includes("testnet") ? "hedera:testnet" as const : "hedera:mainnet" as const;

@@ -1,4 +1,7 @@
-import { activeWatches, replayTopic } from "@fallow/agent";
+import {
+  activeWatches, findWatchSales, replayTopic, tinybarFromEnv, watchesAlreadyRecorded,
+  DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+} from "@fallow/agent";
 import { MAINNET_MIRROR, MirrorClient } from "@fallow/mirror";
 
 export const dynamic = "force-dynamic";
@@ -13,14 +16,20 @@ export const dynamic = "force-dynamic";
  */
 
 const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
+const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
 const MIRROR = process.env["FALLOW_MIRROR"] ?? MAINNET_MIRROR;
-const PRICE = process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557";
+const PRICE = tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR);
 
 const json = (b: unknown, status = 200) =>
   Response.json(b, { status, headers: { "cache-control": "no-store" } });
 
 export async function GET() {
-  if (!TOPIC) return json({ live: false, watches: [], priceTinybar: PRICE, topicId: null });
+  // String, not the bigint: JSON.stringify throws on a BigInt, and this
+  // route answered 502 for exactly that reason the moment the price stopped
+  // being read as a string.
+  if (!TOPIC) {
+    return json({ live: false, watches: [], priceTinybar: String(PRICE), topicId: null });
+  }
 
   const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
   const now = Math.floor(Date.now() / 1000);
@@ -44,6 +53,39 @@ export async function GET() {
       }
     }
 
+    /*
+     * What has been paid for and not yet written down.
+     *
+     * A buyer whose payment is on the chain and whose record is not yet on
+     * the topic is owed checks, and showing nothing until a key-holder's pass
+     * runs makes a real wait indistinguishable from a failure. The same rule
+     * the agent uses decides what counts, so this list and the record it is
+     * waiting for cannot describe different purchases.
+     */
+    const pending: {
+      target: string;
+      payer: string;
+      expires: string;
+      daysLeft: number;
+      boughtWith: string;
+      boundBy: "memo" | "amount";
+    }[] = [];
+    if (AGENT) {
+      const recorded = watchesAlreadyRecorded(replay.records);
+      for (const sale of await findWatchSales(mc, AGENT, PRICE, recorded)) {
+        const expires = sale.paidAt + WATCH_TERM_SECONDS;
+        if (expires <= now) continue;
+        pending.push({
+          target: sale.target,
+          payer: sale.payer,
+          expires: String(expires),
+          daysLeft: Math.max(0, Math.round((expires - now) / 86_400)),
+          boughtWith: sale.txId,
+          boundBy: sale.boundBy,
+        });
+      }
+    }
+
     const told = new Map<string, string[]>();
     for (const { record } of replay.records) {
       if (record.type !== "FINDING") continue;
@@ -55,7 +97,7 @@ export async function GET() {
     return json({
       live: true,
       topicId: TOPIC,
-      priceTinybar: PRICE,
+      priceTinybar: String(PRICE),
       now,
       lastPass,
       watches: [...live.values()]
@@ -66,10 +108,26 @@ export async function GET() {
           daysLeft: Math.max(0, Math.round((Number(w.expires) - now) / 86_400)),
           boughtWith: w.txId,
           toldAbout: told.get(w.target) ?? [],
+          /** On the topic, which is the record. */
+          pending: false,
         }))
         .sort((a, b) => a.target.localeCompare(b.target)),
+      /*
+       * Payments the topic has not acknowledged yet, read straight off the
+       * mirror node by the same rule the agent will apply to them.
+       *
+       * Kept in a separate field rather than mixed into `watches`, because
+       * these two are not the same kind of fact: one is the agent's signed
+       * acknowledgement on a public topic, the other is a transfer that
+       * implies one is owed. The page shows both and labels which is which;
+       * so does this.
+       */
+      awaitingRecord: pending,
       note:
-        "Reduced from the topic, not from a database. Replay it yourself and you get this list.",
+        "`watches` is reduced from the topic, not from a database — replay it yourself and " +
+        "you get the same list. `awaitingRecord` is read from the mirror node instead: " +
+        "payments that bought a watch and have no WATCH record yet, because this deployment " +
+        "holds no agent key and cannot write one.",
     });
   } catch (err) {
     return json(

@@ -2,6 +2,7 @@ import {
   AccountId, Client, Hbar, TransactionId, TransferTransaction,
 } from "@hiero-ledger/sdk";
 import { decodePaymentRequiredHeader } from "@x402/core/http";
+import { tinybarFromEnv, DEFAULT_WATCH_TINYBAR } from "@fallow/agent";
 
 export const dynamic = "force-dynamic";
 
@@ -135,16 +136,74 @@ export async function POST(req: Request) {
   const product = String(body.product ?? "scan") === "watch" ? "watch" : "scan";
   const payerOfRecord = walletMode ? buyer : feePayer;
 
-  const amount = Hbar.fromTinybars(Number(accept.amount));
+  /*
+   * A watch costs one tinybar more than a reading, and that tinybar is the
+   * instruction.
+   *
+   * The two products used to cost exactly the same, which made the amount
+   * useless for telling them apart and left the memo as the only binding —
+   * and the memo does not exist on the EVM rail, so an EVM buyer's watch
+   * payment was indistinguishable from a reading and no subscription was ever
+   * written for it. Money taken, product not delivered.
+   *
+   * The price is asked of the paid route rather than restated, so the scan
+   * price cannot drift from the quote the buyer signs. The watch's delta is
+   * applied to that, which keeps one source for the figure.
+   */
+  /*
+   * A watch is a wallet purchase only.
+   *
+   * The x402 path is settled by a facilitator against the quote the scan
+   * route published, which is the reading's price. Handing that path a
+   * different amount would produce a payment the facilitator will not settle,
+   * so the combination is refused here rather than built and failed later.
+   */
+  if (product === "watch" && !walletMode) {
+    return json(
+      {
+        error: "watch-needs-wallet",
+        message:
+          "a watch is bought from a wallet, not over x402 — the facilitator settles against " +
+          "the reading's quote, and a watch does not cost the reading's price",
+      },
+      400,
+    );
+  }
+
+  const quoted = BigInt(String(accept.amount));
+  const watchTinybar = tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR);
+  if (product === "watch" && watchTinybar <= quoted) {
+    return json(
+      {
+        error: "indistinguishable-price",
+        message:
+          `a watch is quoted at ${watchTinybar} tinybar and a reading at ${quoted}. ` +
+          "The watch must cost more, because with no memo the amount is the only thing " +
+          "that says which product was bought. Set FALLOW_WATCH_TINYBAR above " +
+          "FALLOW_PRICE_TINYBAR.",
+      },
+      503,
+    );
+  }
+  const tinybarDue = product === "watch" ? watchTinybar : quoted;
+
+  const amount = Hbar.fromTinybars(Number(tinybarDue));
   const tx = new TransferTransaction()
     .addHbarTransfer(AccountId.fromString(buyer), amount.negated())
     .addHbarTransfer(AccountId.fromString(String(accept.payTo)), amount)
     .setTransactionId(TransactionId.generate(AccountId.fromString(payerOfRecord)))
     .setNodeAccountIds(nodes)
     .setMaxTransactionFee(new Hbar(1))
-    // The memo is the instruction. A watch and a scan cost the same, so the
-    // amount alone cannot tell them apart; the buyer says what they are
-    // buying inside the payment, where it cannot be disputed afterwards.
+    /*
+     * The memo is the instruction where the rail can carry one.
+     *
+     * It is the stronger of the two bindings, because it names the target as
+     * well as the product and the buyer signed it, so a watch on an account
+     * the buyer does not hold is possible only this way. An injected EVM
+     * wallet cannot set it — a value transfer on chain 295 has nowhere to put
+     * a Hedera memo — and for those the amount carries the product instead;
+     * see `@fallow/agent/sales` for the one definition of both.
+     */
     .setTransactionMemo(walletMode ? `fallow:${product}:${id}` : "")
     .freeze();
 
@@ -171,7 +230,7 @@ export async function POST(req: Request) {
     transactionList: Buffer.from(tx.toBytes()).toString("base64"),
     /** For an injected EVM wallet: pay this address, in weibar, on chain 295. */
     evm: payToEvm
-      ? { chainId: 295, payTo: payToEvm, tinybar: String(accept.amount) }
+      ? { chainId: 295, payTo: payToEvm, tinybar: String(tinybarDue) }
       : null,
     /** Echoed back so the browser can assemble the payload without restating it. */
     x402Version: required.x402Version ?? 2,
@@ -179,7 +238,7 @@ export async function POST(req: Request) {
     resource: required.resource,
     resourceUrl,
     human: {
-      amountTinybar: String(accept.amount),
+      amountTinybar: String(tinybarDue),
       amountHbar: amount.toString(),
       payTo: String(accept.payTo),
       buyer,

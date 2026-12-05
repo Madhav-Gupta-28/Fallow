@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { activeWatches, replayTopic } from "@fallow/agent";
+import {
+  activeWatches, findWatchSales, replayTopic, tinybarFromEnv, watchesAlreadyRecorded,
+  DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+} from "@fallow/agent";
 import { MAINNET_MIRROR, MirrorClient, networkFromChain } from "@fallow/mirror";
 import { rewardCap } from "@fallow/core";
 import { WatchBuy } from "./WatchBuy";
@@ -32,7 +35,8 @@ export const metadata: Metadata = {
 
 const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
 const MIRROR = process.env["FALLOW_MIRROR"] ?? MAINNET_MIRROR;
-const PRICE = BigInt(process.env["FALLOW_WATCH_TINYBAR"] ?? "19158557");
+const PRICE = tinybarFromEnv("FALLOW_WATCH_TINYBAR", DEFAULT_WATCH_TINYBAR);
+const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
 
 const n = (x: number, min = 0, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: min, maximumFractionDigits: max });
@@ -68,8 +72,33 @@ async function readDilution() {
   };
 }
 
+type Row = {
+  readonly target: string;
+  readonly payer: string;
+  readonly daysLeft: number;
+  /** True while the topic has no WATCH record for the payment behind this row. */
+  readonly pending: boolean;
+};
+
+/**
+ * Who is being watched: the topic, plus the chain for what the topic has not
+ * caught up with.
+ *
+ * The topic is still the record. What changed is that it is no longer the
+ * *only* thing read, because it cannot be written by this deployment — the
+ * agent's key lives with the agent, and a buyer was therefore waiting for a
+ * key-holder's pass before their purchase appeared anywhere. That is a real
+ * wait and it felt like a failure, because from the buyer's side it is
+ * indistinguishable from one.
+ *
+ * So a payment is read straight off the mirror node by the same rule the
+ * agent will apply to it, and shown as pending until the record exists. This
+ * is the pattern /books already uses for revenue: the chain is the fact, the
+ * topic is the agent's acknowledgement of the fact, and showing the first
+ * without the second is honest as long as it says which is which.
+ */
 async function readWatches() {
-  if (!TOPIC) return { rows: [] as { target: string; payer: string; daysLeft: number }[], lastPass: null as null | { seq: number; count: number } };
+  if (!TOPIC) return { rows: [] as Row[], lastPass: null as null | { seq: number; count: number }, pending: 0 };
   try {
     const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });
     const now = Math.floor(Date.now() / 1000);
@@ -82,16 +111,62 @@ async function readWatches() {
         lastPass = { seq: r.sequenceNumber, count: r.record.count };
       }
     }
-    return {
-      rows: [...live.values()].map((w) => ({
+
+    const rows = new Map<string, Row>();
+    /** The latest expiry the topic carries per target, extended or not. */
+    const standing = new Map<string, number>();
+    for (const { record } of replay.records) {
+      if (record.type !== "WATCH") continue;
+      const e = Number(record.expires);
+      if (Number.isFinite(e)) standing.set(record.target, Math.max(standing.get(record.target) ?? 0, e));
+    }
+    for (const w of live.values()) {
+      rows.set(w.target, {
         target: w.target,
         payer: w.payer,
         daysLeft: Math.max(0, Math.round((Number(w.expires) - now) / 86_400)),
-      })),
+        pending: false,
+      });
+    }
+
+    let pending = 0;
+    if (AGENT) {
+      const unacknowledged = await findWatchSales(
+        mc,
+        AGENT,
+        PRICE,
+        watchesAlreadyRecorded(replay.records),
+      );
+      /*
+       * The same term arithmetic the agent will use when it writes these.
+       *
+       * A term starts where the standing one ends, so a second purchase adds
+       * thirty days instead of resetting them. Computing it any other way
+       * here would show a figure the record then contradicts, which is the
+       * disagreement this whole change exists to remove — one source for what
+       * was bought, read by both sides.
+       */
+      for (const sale of [...unacknowledged].sort((a, b) => a.paidAt - b.paidAt)) {
+        const expires = Math.max(standing.get(sale.target) ?? 0, sale.paidAt) + WATCH_TERM_SECONDS;
+        standing.set(sale.target, expires);
+        if (expires <= now) continue;
+        rows.set(sale.target, {
+          target: sale.target,
+          payer: sale.payer,
+          daysLeft: Math.max(0, Math.round((expires - now) / 86_400)),
+          pending: true,
+        });
+        pending += 1;
+      }
+    }
+
+    return {
+      rows: [...rows.values()].sort((a, b) => a.target.localeCompare(b.target)),
       lastPass,
+      pending,
     };
   } catch {
-    return { rows: [], lastPass: null };
+    return { rows: [] as Row[], lastPass: null, pending: 0 };
   }
 }
 
@@ -227,8 +302,23 @@ export default async function WatchPage() {
         </p>
         <WatchBuy priceHbar={priceHbar} />
         <div style={{ marginTop: "0.9rem" }}>
-          <PayInjected id="0.0.8428337" product="watch" label="Pay with" />
+          {/*
+            * `id="payer"` and not an account written here.
+            *
+            * This said `id="0.0.8428337"`, so every purchase made through a
+            * browser wallet bought a watch on the demo account and ignored
+            * whatever the buyer had typed above. An EVM value transfer also
+            * carries no Hedera memo, so this rail cannot name a third party
+            * at all: what it can name is the account that signed it, which
+            * the page resolves and shows before anybody pays.
+            */}
+          <PayInjected id="payer" product="watch" label="or pay with a browser wallet:" />
         </div>
+        <p className="typed muted" style={{ fontSize: 13, marginTop: "0.6rem", maxWidth: "52ch" }}>
+          A browser wallet watches the account it pays from — an EVM transfer has nowhere to put
+          a Hedera memo, so it cannot name a different one. Use the box above to watch an account
+          you do not hold.
+        </p>
       </section>
 
       <section className="section">
@@ -242,7 +332,12 @@ export default async function WatchPage() {
           <div className="table-wrap" style={{ marginTop: "1rem" }}>
             <table className="ledger">
               <thead>
-                <tr><th>Account</th><th>Bought by</th><th className="num">Days left</th></tr>
+                <tr>
+                  <th>Account</th>
+                  <th>Bought by</th>
+                  <th className="num">Days left</th>
+                  <th>Record</th>
+                </tr>
               </thead>
               <tbody>
                 {w.rows.map((r) => (
@@ -252,6 +347,15 @@ export default async function WatchPage() {
                     </td>
                     <td className="typed"><Id id={r.payer} /></td>
                     <td className="num">{r.daysLeft}</td>
+                    <td className="typed muted" style={{ fontSize: 13 }}>
+                      {r.pending ? (
+                        <span title="the payment is on the chain; the agent has not written its record yet">
+                          paid — awaiting the next pass
+                        </span>
+                      ) : (
+                        "on the topic"
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

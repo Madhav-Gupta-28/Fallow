@@ -37,3 +37,8 @@ export {
   activeWatches, diff, observationLeaf, observe, runPass,
   type Alert, type AlertKind, type Observation, type Pass,
 } from "./watch.ts";
+export {
+  creditTo, findWatchSales, payerOf, tinybarFromEnv, watchesAlreadyRecorded,
+  watchSaleFrom, DEFAULT_SCAN_TINYBAR, DEFAULT_WATCH_TINYBAR, WATCH_TERM_SECONDS,
+  type WatchSale,
+} from "./sales.ts";

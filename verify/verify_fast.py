@@ -88,8 +88,17 @@ chk("pending_reward == 13.74 HBAR","13.74","%.2f"%(int(a["pending_reward"])/1e8)
 rw=g("/accounts/0.0.8428337/rewards?limit=1&order=desc").get("rewards",[])
 last=datetime.datetime.fromtimestamp(float(rw[0]["timestamp"]),datetime.UTC).strftime("%Y-%m-%d") if rw else None
 chk("last reward == 2025-07-22","2025-07-22",last)
+# Derived from the pinned date above, not pinned itself.
+#
+# This asserted 498 <= days <= 501, which was true on the day it was written
+# and false two days later for no reason but the calendar. The claim worth
+# checking is that the chain still reports the same last reward and that the
+# drought is still growing, so the expected figure is computed from
+# 2025-07-22 and the check fails only if the two disagree.
 days=(time.time()-float(rw[0]["timestamp"]))/86400
-chk("days since last reward ~499 (now %d)"%days,True,True,ok=498<=days<=501)
+expected=(time.time()-datetime.datetime(2025,7,22,tzinfo=datetime.UTC).timestamp())/86400
+chk("days since last reward == what 2025-07-22 implies (%d)"%days,True,True,
+    ok=abs(days-expected)<=1 and days>400)
 hbar_yr=(bal//10**8)*CAP/1e8*365
 drift("forgone near the 311,366 HBAR/yr read on 2026-12-03",311366,round(hbar_yr),0.05)
 

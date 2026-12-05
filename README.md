@@ -235,11 +235,37 @@ themselves, reduced from the topic.
 curl -s https://fallow-hedera.vercel.app/api/watch | jq '{watches, lastPass}'
 ```
 
-Buying one is a transfer with the instruction in the memo, so what was bought is settled
-inside the payment rather than in a request that could be disputed afterwards:
+Buying one is a transfer with the instruction **inside the payment**, so what was bought is
+settled where it cannot be disputed afterwards rather than in a request that could be. There
+are two ways to say it, because there are two rails.
+
+With a Hedera wallet, the memo carries it, and the memo can name any account:
 
 ```
 fallow:watch:<the account to watch>
+```
+
+With a browser wallet, the **amount** carries it. An EVM value transfer has nowhere to put a
+Hedera memo — Hedera's EVM rail is not optional here, because HashPack reads Blockaid and
+Blockaid returns DRAINER/CRITICAL for every `*.vercel.app` subdomain tried, including Vercel's
+own `ai-sdk.vercel.app` and a subdomain invented for the test that has never been registered.
+So a reading costs 19,158,557 tinybar and a watch costs **19,158,558**, and that one tinybar is
+the instruction. The target is then the account that paid, which the chain names two
+independent ways; the page resolves and shows it before you sign.
+
+This had been broken and it was not a small break. Both products cost exactly the same, so the
+amount said nothing, and an EVM payment carried no memo — so a watch bought with a browser
+wallet produced no subscription at all, while the page answered *"Paid, and verified against
+the chain."* Money taken, product not delivered. Two other channels were measured and
+rejected: the deployment holds no agent key and so cannot write the record itself, and
+value-plus-calldata to a plain account has no mainnet precedent to point at (six pages of
+`/contracts/results` yielded fourteen value-bearing calls carrying calldata, every one of
+them to a real contract). The rule now lives in exactly one place,
+`packages/fallow-agent/src/sales.ts`, read by both the key-holding agent and the website, so
+the two cannot disagree about what somebody bought.
+
+```bash
+pnpm test   # → 145 pass, 14 of them on that one rule
 ```
 
 The subscription then lives on the topic as a `WATCH` record — target, payer, expiry and the
@@ -290,7 +316,7 @@ Nine checks, none of which requires trusting this repository. Each one is a comm
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
 | The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
-| The tests run with no network and no key | `pnpm install && pnpm test` → 131 pass |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 145 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 | Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
 | A subscription exists and is checked | `curl -s https://fallow-hedera.vercel.app/api/watch \| jq '{watches, lastPass}'` |

@@ -5,6 +5,7 @@ import { Loop } from "./Loop";
 import { UseCases } from "./UseCases";
 import { Products } from "./Products";
 import { Id } from "./Hashscan";
+import { tinybarFromEnv, DEFAULT_SCAN_TINYBAR } from "@fallow/agent";
 import Link from "next/link";
 
 /*
@@ -58,7 +59,7 @@ async function flagship(): Promise<Flagship | null> {
 }
 
 const PRICE_HBAR = (
-  Number(BigInt(process.env["FALLOW_PRICE_TINYBAR"] ?? "19158557")) / 1e8
+  Number(tinybarFromEnv("FALLOW_PRICE_TINYBAR", DEFAULT_SCAN_TINYBAR)) / 1e8
 ).toFixed(8).replace(/0+$/, "");
 
 const n = (x: number, max = 0) =>

@@ -20,7 +20,8 @@
     "fund-buyer": "node --env-file=.env.local scripts/fund-buyer.ts",
     "prove:retry": "node --env-file=.env.local scripts/retry-test.ts",
     "prove:unsigned": "node scripts/verify-fix.mjs",
-    "prove:browser": "node --env-file=.env.local scripts/prove-browser-pay.ts"
+    "prove:browser": "node --env-file=.env.local scripts/prove-browser-pay.ts",
+    "prove:memoless": "node --env-file=.env.local scripts/prove-memoless-watch.ts"
   },
   "license": "MIT",
   "devDependencies": {
