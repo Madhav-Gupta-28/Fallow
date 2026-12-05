@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
  *   1. the transaction succeeded;
  *   2. the agent's account was credited;
  *   3. the credit is at least the asking price;
- *   4. it happened recently enough to be this purchase;
- *   5. the memo names the id being claimed.
+ *   4. the memo names the id being claimed;
+ *   5. it happened recently enough to be this purchase.
  *
  * The fifth check was missing, and its absence was worth more than the other
  * four put together. Payment and product were two separate query parameters
@@ -209,17 +209,6 @@ export async function GET(req: Request) {
     );
   }
 
-  const age = Date.now() / 1000 - Number(String(paid.consensus_timestamp).split(".")[0]);
-  if (age > CLAIM_WINDOW_SECONDS) {
-    return json(
-      {
-        error: "stale-payment",
-        message: `that payment is ${Math.round(age / 60)} minutes old and a claim must be made within ${CLAIM_WINDOW_SECONDS / 60}`,
-      },
-      402,
-    );
-  }
-
   /*
    * What this payment says it bought.
    *
@@ -241,6 +230,24 @@ export async function GET(req: Request) {
           "A payment names what it is for in its memo, and it buys that and nothing else.",
         bought: bought[2],
         asked: id,
+      },
+      402,
+    );
+  }
+
+  /*
+   * Staleness is checked after the binding, so the more useful answer wins.
+   *
+   * "that payment bought 0.0.A, not 0.0.B" tells the caller something they
+   * can act on; "that payment is 1,284 minutes old" sends them looking at the
+   * clock for a mistake that was never about time.
+   */
+  const age = Date.now() / 1000 - Number(String(paid.consensus_timestamp).split(".")[0]);
+  if (age > CLAIM_WINDOW_SECONDS) {
+    return json(
+      {
+        error: "stale-payment",
+        message: `that payment is ${Math.round(age / 60)} minutes old and a claim must be made within ${CLAIM_WINDOW_SECONDS / 60}`,
       },
       402,
     );
