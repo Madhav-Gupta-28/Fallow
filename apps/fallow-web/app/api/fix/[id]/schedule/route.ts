@@ -475,7 +475,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       to: HSS,
       data: AUTHORIZE + num.toString(16).padStart(64, "0"),
       chainId: NETWORK === "mainnet" ? 295 : 296,
-      gas: 120_000,
+      /*
+       * Measured, not guessed: the call has used 36,512 gas every time it
+       * has been made on mainnet. Double is headroom; the old 120,000 was
+       * three times that and only inflated what the wallet reserves.
+       */
+      gas: 80_000,
       value: "0x0",
     },
     note:

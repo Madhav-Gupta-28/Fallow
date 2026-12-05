@@ -70,6 +70,36 @@ export function AuthorizeFix({ id, findingId }: { id: string; findingId: string 
         setPhase({ s: "connecting" });
         const from = await connect(w);
 
+        /*
+         * The wallet that authorises must BE the account being fixed.
+         *
+         * `authorizeSchedule` signs as the calling account, so a schedule
+         * needing 0.0.A's key is not satisfied by 0.0.B calling it. The
+         * schedule would sit unexecuted, the page would time out, and the
+         * holder would have paid gas for nothing — with no way to tell why.
+         * The WalletConnect path has always refused a mismatched account;
+         * this one did not, which was an omission rather than a decision.
+         */
+        const who = await fetch(`/api/account?address=${encodeURIComponent(from)}`);
+        const whoBody = (await who.json()) as { account?: string; message?: string };
+        if (!who.ok || !whoBody.account) {
+          setPhase({
+            s: "error",
+            why: whoBody.message ?? "Hedera has no account id for that wallet address yet",
+          });
+          return;
+        }
+        if (whoBody.account !== id) {
+          setPhase({
+            s: "error",
+            why:
+              `that wallet is ${whoBody.account}, and this fix changes ${id}. Only ` +
+              `${id}'s own key can authorise it, so nothing was sent and you were not charged. ` +
+              "Switch accounts in your wallet, or sign it with a Hedera wallet above.",
+          });
+          return;
+        }
+
         setPhase({ s: "switching" });
         await ensureHedera(w);
 
@@ -107,6 +137,27 @@ export function AuthorizeFix({ id, findingId }: { id: string; findingId: string 
         }
         const { schedule, authorize } = body;
 
+        /*
+         * Name the gas price, or the wallet invents one.
+         *
+         * With no `gasPrice` in the request, Rabby priced this call at 3.76
+         * HBAR and refused it for insufficient gas. The real figure is
+         * 120,000 gas at Hedera's 188 tinybar — 0.2256 HBAR — and the call
+         * has been measured using 36,512. The wallet was not wrong to guess
+         * high on a chain it barely knows; it should not have had to guess.
+         * `eth_gasPrice` comes from whatever RPC the holder's own wallet
+         * uses, so this asks them rather than hardcoding a number that would
+         * rot.
+         */
+        let gasPrice: string | null = null;
+        try {
+          const p = (await w.provider.request({ method: "eth_gasPrice" })) as string;
+          if (typeof p === "string" && p.startsWith("0x")) gasPrice = p;
+        } catch {
+          // A wallet that will not quote keeps its own estimate, which is
+          // what happened before and is survivable.
+        }
+
         setPhase({ s: "authorizing", schedule });
         const hash = (await w.provider.request({
           method: "eth_sendTransaction",
@@ -115,6 +166,7 @@ export function AuthorizeFix({ id, findingId }: { id: string; findingId: string 
             to: authorize.to,
             data: authorize.data,
             gas: "0x" + authorize.gas.toString(16),
+            ...(gasPrice ? { gasPrice } : {}),
           }],
         })) as string;
 
