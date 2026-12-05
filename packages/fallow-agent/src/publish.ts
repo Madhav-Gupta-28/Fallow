@@ -318,8 +318,11 @@ export type RevenueLine = {
 
 /** A credit that arrived but was not counted as a sale, and why. */
 export type UncountedCredit = {
+  /** "unidentified" when the transaction names nobody who could have paid it. */
   readonly payer: string;
   readonly amountTinybar: bigint;
+  /** Set when the credit arrived in USDC, so it is not reported as HBAR. */
+  readonly usdcUnits?: bigint;
   readonly transactionId: string;
   readonly why: string;
 };
@@ -454,6 +457,9 @@ export async function reconcileRevenue(
       const units = legs
         .filter((x) => x.account === agentAccount)
         .reduce((a, x) => a + tinybar(x.amount ?? 0), 0n);
+      const sender = legs
+        .filter((x) => x.account !== agentAccount && tinybar(x.amount ?? 0) < 0n)
+        .sort((a, b) => Number(tinybar(a.amount ?? 0) - tinybar(b.amount ?? 0)))[0]?.account;
       if (units === usdcUnitPrice) {
         credit = usdcEquivalentTinybar;
         /*
@@ -465,10 +471,35 @@ export async function reconcileRevenue(
          * briefly credited to 0.0.10571514 — an account that has never
          * bought anything, listed on the page as one of three customers.
          */
-        tokenPayer = legs
-          .filter((x) => x.account !== agentAccount && tinybar(x.amount ?? 0) < 0n)
-          .sort((a, b) => Number(tinybar(a.amount ?? 0) - tinybar(b.amount ?? 0)))[0]?.account;
-        if (!tokenPayer) continue;
+        tokenPayer = sender;
+        if (!tokenPayer) {
+          uncounted.push({
+            payer: "unidentified",
+            amountTinybar: credit,
+            usdcUnits: units,
+            transactionId: t.transaction_id ?? "",
+            why: "the price quoted, paid in USDC, but no sender is named in the token transfers",
+          });
+          continue;
+        }
+      } else if (units > 0n) {
+        /*
+         * USDC in an amount we do not quote.
+         *
+         * The HBAR side of this was disclosed and the USDC side was not, which
+         * is the same one-directional blindness in a second place: a buyer who
+         * overpaid in USDC left no trace anywhere, because the credit this
+         * function reads is the HBAR credit and that is zero on a
+         * facilitator-settled token payment.
+         */
+        uncounted.push({
+          payer: sender ?? "unidentified",
+          amountTinybar: 0n,
+          usdcUnits: units,
+          transactionId: t.transaction_id ?? "",
+          why: "USDC arrived in an amount this agent does not quote",
+        });
+        continue;
       }
     }
     if (credit <= 0n) continue;
@@ -501,7 +532,24 @@ export async function reconcileRevenue(
       tokenPayer ??
       debits.find((d) => d.amount === credit)?.account ??
       debits.find((d) => d.amount >= credit)?.account;
-    if (!payer) continue;
+    /*
+     * Nobody in the transaction can be shown to have paid it.
+     *
+     * Reachable in practice: a payer whose account id is absent because the
+     * transfer is against an EVM alias, and a price met by two debits rather
+     * than one. Both drop a credit that is EXACTLY a quoted price — a sale,
+     * made and then unwitnessed — which is a worse silence than the one this
+     * disclosure was added for, and it survived that fix.
+     */
+    if (!payer) {
+      uncounted.push({
+        payer: "unidentified",
+        amountTinybar: credit,
+        transactionId: t.transaction_id ?? "",
+        why: "no account in this transaction was debited enough to have paid it",
+      });
+      continue;
+    }
 
     // A credit that is not a price we quote is not a sale — but it is
     // disclosed rather than dropped in silence.

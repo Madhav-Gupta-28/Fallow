@@ -217,7 +217,13 @@ export default async function BooksPage() {
                     {r.uncounted.map((u, i) => (
                       <tr key={`${u.payer}:${i}`}>
                         <td className="typed" style={{ fontSize: 14 }}>{u.payer}</td>
-                        <td className="num">{hbar(u.amountTinybar)} ℏ</td>
+                        <td className="num">
+                          {/* In the asset it arrived in. A USDC credit reported
+                              in HBAR would be a second, quieter misstatement. */}
+                          {u.usdcUnits === undefined
+                            ? `${hbar(u.amountTinybar)} ℏ`
+                            : `${(Number(u.usdcUnits) / 1_000_000).toFixed(6)} USDC`}
+                        </td>
                         <td className="muted" style={{ fontSize: 14 }}>{u.why}</td>
                       </tr>
                     ))}

@@ -79,7 +79,13 @@ export type Reconciliation = {
   readonly unbookedTinybar: string;
   readonly overbookedTinybar: string;
   /** Credits that arrived and were not counted as sales, with the reason. */
-  readonly uncounted: ReadonlyArray<{ payer: string; amountTinybar: string; why: string }>;
+  readonly uncounted: ReadonlyArray<{
+    payer: string;
+    amountTinybar: string;
+    /** Present when the credit arrived in USDC, so the page can say so. */
+    usdcUnits?: string;
+    why: string;
+  }>;
   readonly transactions: number;
   /** True when the page bound was hit, so `spentTinybar` is a floor. */
   readonly truncated: boolean;
@@ -309,6 +315,7 @@ async function computeBooks(): Promise<BooksView> {
         uncounted: rev.uncounted.map((u) => ({
           payer: u.payer,
           amountTinybar: u.amountTinybar.toString(),
+          ...(u.usdcUnits === undefined ? {} : { usdcUnits: u.usdcUnits.toString() }),
           why: u.why,
         })),
         transactions: r.transactions,
