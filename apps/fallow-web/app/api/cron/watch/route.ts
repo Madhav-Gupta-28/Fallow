@@ -106,13 +106,20 @@ export async function GET(req: Request) {
   const pass = runPass(observations, previous);
 
   /*
-   * The result is reported, not published.
+   * The result is reported, not published — and that is now a choice about
+   * money rather than a missing key.
    *
-   * Writing a BATCH record to the topic needs the agent's key, and this
-   * deployment deliberately does not hold one — the same reason /api/receipts
-   * says what is owed rather than paying it. So the pass is computed and its
-   * Merkle root returned, and whoever holds the key can publish that root.
-   * Saying so is better than a route that silently does half a job.
+   * This deployment holds the agent key, because scheduling a fix on demand
+   * needs it. Publishing a BATCH here would therefore work. It is still not
+   * done from this route: a scheduled job that spends on every run, with no
+   * reader waiting on the answer, is the shape of a bill nobody notices. The
+   * agent's own `watch-pass` publishes, under the spend policy that decides
+   * whether a record is worth its fee, and that is where the decision
+   * belongs.
+   *
+   * So the pass is computed and its Merkle root returned, and the key-holding
+   * pass commits it. Saying which of the two it is beats a route that
+   * silently does half a job.
    */
   return json({
     ranAt: new Date().toISOString(),
@@ -122,6 +129,6 @@ export async function GET(req: Request) {
     alerts: pass.alerts,
     root: pass.root,
     published: false,
-    note: "the pass ran and its Merkle root is above; publishing it to the topic needs the agent key, which this deployment does not hold",
+    note: "the pass ran and its Merkle root is above; committing it to the topic is the agent's own pass, which applies the spend policy before paying for a record",
   }, 200);
 }

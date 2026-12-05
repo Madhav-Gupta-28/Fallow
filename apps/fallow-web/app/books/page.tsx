@@ -211,8 +211,9 @@ export default async function BooksPage() {
             &ldquo;29 transactions&rdquo;, and there have only ever been {r.transactions}. Eight
             plus twenty-nine is thirty-seven, so the two overlap and the early fees are counted
             twice. <b>The chain is right and this ledger is wrong.</b> A topic is append-only, so
-            fixing it means publishing a third record — which needs the agent key this deployment
-            deliberately does not hold. Until then it is shown, not smoothed.
+            fixing it means publishing a third record, which the agent&rsquo;s own pass does under
+            the spend policy that decides whether a record is worth its fee. Until then it is
+            shown, not smoothed.
           </p>
         
           {r.unconvertible.length > 0 && (

@@ -49,7 +49,7 @@ export async function GET() {
         })),
         note:
           "A receipt is only due once a reward landed AFTER the network timestamped the " +
-          "finding. Publishing one needs the agent's key, which this server does not hold.",
+          "finding. Publishing one is the agent's own pass, not this read-only route.",
       },
       { headers: { "cache-control": "no-store" } },
     );

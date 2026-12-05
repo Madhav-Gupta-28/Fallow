@@ -67,11 +67,29 @@ function nodesOf(opts: EncodeOptions): AccountId[] {
  * call. Freezing needs a transaction id and the node accounts it may go to, and
  * both are supplied rather than fetched.
  */
-export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx {
+/** A remedy as a transaction nobody has frozen, signed or addressed yet. */
+export type BuiltRemedy = {
+  readonly tx: Transaction;
+  readonly fieldsTouched: readonly string[];
+  readonly summary: string;
+};
+
+/**
+ * Build the transaction a remedy needs, without committing to how it is sent.
+ *
+ * Split out of `encodeRemedy` because there are now two ways to deliver the
+ * same fix and only one of them wants frozen bytes. A Hedera wallet takes the
+ * bytes and signs them. A browser wallet cannot — the fix is a native
+ * CRYPTOUPDATEACCOUNT and HIP-1522 is not on mainnet — so for that holder the
+ * same transaction is wrapped in a ScheduleCreate instead, and they authorise
+ * the schedule through the Schedule Service at 0x16b.
+ *
+ * Both paths read this function. A second switch would be a second definition
+ * of what a fix is, and the two would eventually disagree about what somebody
+ * signed.
+ */
+export function buildRemedy(spec: RemedySpec): BuiltRemedy {
   const payer = AccountId.fromString(spec.target);
-  const memo = `fallow:fix:${opts.findingId}`;
-  const nodes = nodesOf(opts);
-  const txId = opts.transactionId ?? TransactionId.generate(payer);
 
   let tx: Transaction;
   let fields: string[];
@@ -153,6 +171,17 @@ export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx 
     }
   }
 
+  return { tx, fieldsTouched: fields, summary };
+}
+
+export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx {
+  const payer = AccountId.fromString(spec.target);
+  const memo = `fallow:fix:${opts.findingId}`;
+  const nodes = nodesOf(opts);
+  const txId = opts.transactionId ?? TransactionId.generate(payer);
+
+  const { tx, fieldsTouched, summary } = buildRemedy(spec);
+
   const frozen = tx
     .setTransactionId(txId)
     .setNodeAccountIds([...nodes])
@@ -162,7 +191,7 @@ export function encodeRemedy(spec: RemedySpec, opts: EncodeOptions): UnsignedTx 
   return {
     bytes: frozen.toBytes(),
     summary,
-    fieldsTouched: fields,
+    fieldsTouched,
     transactionId: txId.toString(),
     memo,
   };

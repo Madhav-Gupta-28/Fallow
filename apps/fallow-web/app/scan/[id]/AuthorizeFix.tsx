@@ -1,0 +1,215 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { connect, discover, ensureHedera, WalletRefused, type InjectedWallet } from "@/lib/evm";
+
+/**
+ * Apply the fix from a browser wallet, by authorising a scheduled transaction.
+ *
+ * A staking fix is a native CRYPTOUPDATEACCOUNT and HIP-1522 at 0x16a is not
+ * on mainnet, so an injected wallet cannot sign one directly. It can, however,
+ * authorise a *schedule* through the Hedera Schedule Service at 0x16b, which
+ * is live — measured end to end on mainnet before this was written: a plain
+ * EOA called `authorizeSchedule`, the precompile returned 22 (SUCCESS) in
+ * 36,512 gas, and the subject account's `staked_node_id` went from null to 43.
+ *
+ * What the holder sends is an ordinary transaction with 36 bytes of calldata.
+ * No `eth_sign`, no blind signing, no Hedera wallet, and no Blockaid warning.
+ * They can read the schedule's transaction body on HashScan first, which is
+ * more than signing opaque bytes would give them.
+ */
+
+type Schedule = {
+  readonly id: string;
+  readonly evmAddress: string;
+  readonly reused: boolean;
+  readonly hashscan: string;
+};
+
+type Authorize = { readonly to: string; readonly data: string; readonly gas: number };
+
+type Phase =
+  | { readonly s: "idle" }
+  | { readonly s: "scheduling" }
+  | { readonly s: "connecting" }
+  | { readonly s: "switching" }
+  | { readonly s: "authorizing"; readonly schedule: Schedule }
+  | { readonly s: "settling"; readonly hash: string; readonly schedule: Schedule; readonly since: number }
+  | { readonly s: "done"; readonly hash: string; readonly schedule: Schedule }
+  | { readonly s: "error"; readonly why: string; readonly schedule?: Schedule };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Hedera executes a schedule the moment the last signature lands, but the
+ * mirror node trails consensus — measured at a median of about five seconds
+ * for `/transactions`. So this polls rather than assuming, loosely at first
+ * and tightly where the answer actually arrives.
+ */
+const POLL_MS = [1200, 1200, 800, 800, 800, 800, 800, 1200, 1500, 2000, 3000, 4000, 6000];
+
+export function AuthorizeFix({ id, findingId }: { id: string; findingId: string }) {
+  const [wallets, setWallets] = useState<InjectedWallet[]>([]);
+  const [phase, setPhase] = useState<Phase>({ s: "idle" });
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => discover(setWallets), []);
+
+  useEffect(() => {
+    if (phase.s !== "settling") return;
+    const t = window.setInterval(
+      () => setElapsed(Math.floor((Date.now() - phase.since) / 100)),
+      100,
+    );
+    return () => window.clearInterval(t);
+  }, [phase]);
+
+  const run = useCallback(
+    async (w: InjectedWallet) => {
+      try {
+        setPhase({ s: "connecting" });
+        const from = await connect(w);
+
+        setPhase({ s: "switching" });
+        await ensureHedera(w);
+
+        setPhase({ s: "scheduling" });
+        const res = await fetch(
+          `/api/fix/${encodeURIComponent(id)}/schedule?finding=${encodeURIComponent(findingId)}`,
+          { method: "POST" },
+        );
+        const body = (await res.json()) as {
+          schedule?: Schedule;
+          authorize?: Authorize;
+          message?: string;
+        };
+        if (!res.ok || !body.schedule || !body.authorize) {
+          setPhase({ s: "error", why: body.message ?? `the server answered ${res.status}` });
+          return;
+        }
+        const { schedule, authorize } = body;
+
+        setPhase({ s: "authorizing", schedule });
+        const hash = (await w.provider.request({
+          method: "eth_sendTransaction",
+          params: [{
+            from,
+            to: authorize.to,
+            data: authorize.data,
+            gas: "0x" + authorize.gas.toString(16),
+          }],
+        })) as string;
+
+        /*
+         * Whether it worked is a question for the chain, not for the wallet.
+         * A successful EVM call only means it did not revert; the schedule
+         * executing is the thing that matters, and that is read back.
+         */
+        setPhase({ s: "settling", hash, schedule, since: Date.now() });
+        for (const wait of POLL_MS) {
+          await sleep(wait);
+          const r = await fetch(`/api/schedule/${encodeURIComponent(schedule.id)}`);
+          if (!r.ok) continue;
+          const st = (await r.json()) as { executed?: boolean };
+          if (st.executed) {
+            setPhase({ s: "done", hash, schedule });
+            return;
+          }
+        }
+        setPhase({
+          s: "error",
+          why:
+            "your authorisation went through and the chain has not shown the schedule executing " +
+            "yet. Check the schedule on HashScan — if it executed, the fix is already applied.",
+          schedule,
+        });
+      } catch (err) {
+        const e = err as { code?: number; message?: string };
+        setPhase({
+          s: "error",
+          why:
+            err instanceof WalletRefused
+              ? err.message
+              : e?.code === 4001
+                ? "You declined it in your wallet, so nothing was signed and nothing changed."
+                : (e?.message ?? "the wallet could not complete that"),
+        });
+      }
+    },
+    [id, findingId],
+  );
+
+  if (wallets.length === 0) return null;
+
+  const busy =
+    phase.s === "connecting" || phase.s === "switching" || phase.s === "scheduling" ||
+    phase.s === "authorizing" || phase.s === "settling";
+
+  return (
+    <div style={{ marginTop: "0.9rem" }}>
+      <div className="chips">
+        <span>Or apply it from your browser wallet:</span>
+        {wallets.map((w) => (
+          <button
+            key={w.uuid}
+            className="chip-link"
+            type="button"
+            disabled={busy}
+            onClick={() => void run(w)}
+            style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", cursor: busy ? "wait" : "pointer" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {w.icon ? <img src={w.icon} alt="" width={14} height={14} /> : null}
+            {w.name}
+          </button>
+        ))}
+      </div>
+
+      {busy && (
+        <p className="wstate" style={{ marginTop: "0.5rem" }}>
+          {phase.s === "connecting" && "asking your wallet for an address…"}
+          {phase.s === "switching" && "switching to Hedera mainnet…"}
+          {phase.s === "scheduling" && "scheduling the fix on Hedera — Fallow pays for this…"}
+          {phase.s === "authorizing" && "approve the authorisation in your wallet…"}
+          {phase.s === "settling" &&
+            `authorised (${(elapsed / 10).toFixed(1)}s) — waiting for Hedera to execute the schedule…`}
+        </p>
+      )}
+
+      {phase.s === "done" && (
+        <p className="why" style={{ borderLeftColor: "var(--ok)" }}>
+          <b>Done. The fix is applied.</b> Schedule{" "}
+          <a href={phase.schedule.hashscan} target="_blank" rel="noopener noreferrer">
+            {phase.schedule.id}
+          </a>{" "}
+          executed on Hedera. Rewards begin accruing from the next staking period, which starts at
+          00:00 UTC.{" "}
+          <a
+            href={`https://hashscan.io/mainnet/transaction/${encodeURIComponent(phase.hash)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Your authorisation →
+          </a>
+        </p>
+      )}
+
+      {phase.s === "error" && (
+        <p className="why" style={{ borderLeftColor: "var(--loss)" }}>
+          {phase.why}{" "}
+          {phase.schedule && (
+            <a href={phase.schedule.hashscan} target="_blank" rel="noopener noreferrer">
+              the schedule →
+            </a>
+          )}
+        </p>
+      )}
+
+      <p className="typed muted" style={{ fontSize: 12, marginTop: "0.5rem", maxWidth: "62ch" }}>
+        Fallow schedules the transaction and pays for it, then your wallet authorises it — one
+        ordinary transaction, nothing blind-signed. It sets no admin key, so it cannot alter or
+        cancel the schedule, and the schedule&apos;s contents are public before you approve.
+      </p>
+    </div>
+  );
+}

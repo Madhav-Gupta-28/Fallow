@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Pairing } from "@/app/Pairing";
+import { AuthorizeFix } from "./AuthorizeFix";
 import {
   CHAIN, NoProjectId, WC_PROJECT_ID,
   connect, disconnect, restore, signAndExecute, type Session,
@@ -174,8 +175,17 @@ export function FixAction({ id, findingId }: { id: string; findingId: string }) 
       </div>
 
       {/* `signing`: this pairing is to sign a fix, which an injected EVM
-          wallet cannot do on mainnet. The payment flow passes nothing. */}
+          wallet cannot do DIRECTLY on mainnet — see AuthorizeFix below for
+          the route that does work. The payment flow passes nothing. */}
       {phase.s === "pairing" && <Pairing uri={phase.uri} signing />}
+
+      {/*
+        * The browser-wallet route, which exists now.
+        *
+        * It renders only when such a wallet announced itself, and it needs
+        * the finding and the target because the schedule is built per fix.
+        */}
+      {phase.s !== "done" && <AuthorizeFix id={fix.target} findingId={fix.finding.id} />}
 
       {wrongAccount && (
         <p className="why" style={{ borderLeftColor: "var(--loss)" }}>
