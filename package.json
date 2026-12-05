@@ -8,7 +8,7 @@
     "node": ">=23.0.0"
   },
   "scripts": {
-    "test": "node --test \"packages/*/src/*.test.ts\"",
+    "test": "node --test \"packages/*/src/*.test.ts\" \"apps/*/lib/*.test.ts\"",
     "verify": "python3 -I verify/verify_fast.py",
     "verify:slow": "python3 -I verify/verify_slow.py",
     "agent": "node --env-file=.env.local scripts/agent.ts",

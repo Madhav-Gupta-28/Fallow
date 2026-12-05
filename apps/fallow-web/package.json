@@ -14,6 +14,7 @@
     "@fallow/mirror": "workspace:*",
     "@fallow/tx": "workspace:*",
     "@fallow/x402": "workspace:*",
+    "@vercel/functions": "3.3.0",
     "@walletconnect/sign-client": "2.17.2",
     "@x402/core": "2.33.0",
     "next": "16.4.6",

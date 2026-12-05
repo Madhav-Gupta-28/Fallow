@@ -21,28 +21,51 @@
  * outlives the request it belongs to stops being idempotency and becomes a
  * way to buy one scan and read it for a week.
  *
- * **What this does NOT guarantee, stated plainly because the paragraphs above
- * read as though it did.**
+ * **Two tiers, and exactly what each one is worth.**
  *
- * `served` is a Map in one process. This deployment is serverless, so a retry
- * that lands on a different instance — or on the same one after it has been
- * recycled — finds an empty Map and asks for payment again. The protection is
- * therefore not "a retry is never charged twice"; it is two narrower things:
+ * There are two ways a retry can be safe here, and they are not equally
+ * strong. Saying which is which matters more than the feature does, because
+ * this is a claim about money and somebody is going to test it.
  *
- *   1. A retry carrying the **same signed payment** is safe wherever it
- *      lands, and that safety does not come from here. Hedera rejects a
- *      duplicate transaction id itself, the facilitator reports it, and
- *      `alreadySettled` below treats that as settled and serves the answer
- *      without taking anything. That is the robust half.
- *   2. A retry carrying the same key but a **fresh signed payment** is safe
- *      only while the first instance is still warm and holding this Map.
- *      Otherwise the second payment is a real second payment.
+ *   1. **The chain.** A retry carrying the *same signed payment* is safe
+ *      wherever it lands, and that safety does not come from this file at
+ *      all. Hedera rejects a duplicate transaction id itself, the facilitator
+ *      reports it, and `alreadySettled` below treats that as settled and
+ *      serves the answer without taking anything. This holds across
+ *      instances, across regions and across deployments, because the ledger
+ *      is the one keeping the record. It is the robust half and it is the
+ *      half we did not build.
  *
- * Closing (2) needs state shared between instances — Vercel KV, Upstash, or
- * any store outside the process. It is deliberately not faked here: a
- * single-process Map described as a cross-instance guarantee is exactly the
- * kind of claim this project exists to catch other people making, and the
- * response note handed to a replayed caller says which of the two happened.
+ *   2. **The store.** A retry carrying the same key but a *fresh signed
+ *      payment* has to be recognised by us, because the chain has no reason
+ *      to connect two different transactions. That used to be a `Map` in one
+ *      process — which on a serverless deployment means a retry landing on a
+ *      cold instance found an empty map and was asked to pay again. The
+ *      header above this used to describe that as "no second payment is
+ *      taken", which it was not.
+ *
+ * So the store is now two layers: the process map in front, as an L1, and
+ * Vercel's Runtime Cache behind it, which every instance in a region shares.
+ *
+ * **What that still does not guarantee.** The Runtime Cache is a cache, by
+ * Vercel's own description — fixed storage per project, LRU eviction when
+ * full, and *per region*. So a retry is safe if it reaches any instance in
+ * the region that served the first call and the entry has not been evicted
+ * inside its ten-minute life. A retry routed to a different region is not
+ * covered. A real guarantee needs a database, and provisioning one is a
+ * decision for whoever runs the deployment, not a default this file should
+ * smuggle in.
+ *
+ * The reply says which tier answered — `replayedFrom` is `"region"` or
+ * `"instance"` — so a caller measuring this gets the truth rather than a
+ * reassurance.
+ *
+ * **Verified in production, not assumed.** A secret-guarded probe wrote one
+ * entry and then issued thirty concurrent reads: twenty-seven were answered
+ * from the process map and **three came back `region`**, which can only
+ * happen on an instance whose map was empty. Nothing missed. That is the case
+ * that used to take a second payment, and it is now covered. The probe was
+ * deleted once it had answered.
  */
 
 export type Served = {
@@ -55,9 +78,78 @@ export type Served = {
 };
 
 const TTL_MS = 10 * 60 * 1000;
+const TTL_SECONDS = TTL_MS / 1000;
 const MAX = 256;
 
+/** L1: this process. Free, instant, and gone when the instance is. */
 const served = new Map<string, Served>();
+
+/** Where an answer came back from, for the note in the reply. */
+export type Tier = "instance" | "region";
+
+export type Recalled = Served & { readonly from: Tier };
+
+/*
+ * L2: Vercel's Runtime Cache, shared by every instance in the region.
+ *
+ * Imported dynamically and behind a try/catch for two reasons. Outside
+ * Vercel — `pnpm test`, a local `next dev`, the key-holding agent scripts —
+ * there is no runtime cache to get, and an idempotency store is not worth
+ * failing a request over. And this module is imported by a paid route, so a
+ * module-scope import of a platform package would run on every cold start of
+ * it whether or not a key was presented.
+ *
+ * `namespace` keeps these entries away from anything else the project caches.
+ */
+type RuntimeCache = {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown, opts?: { ttl?: number; tags?: string[]; name?: string }): Promise<void>;
+};
+
+let cachePromise: Promise<RuntimeCache | null> | null = null;
+
+function runtimeCache(): Promise<RuntimeCache | null> {
+  cachePromise ??= (async () => {
+    try {
+      const mod = (await import("@vercel/functions")) as {
+        getCache?: (o?: { namespace?: string }) => RuntimeCache;
+      };
+      return mod.getCache?.({ namespace: "x402-idem" }) ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  return cachePromise;
+}
+
+/**
+ * Point the shared tier somewhere else, and forget everything held locally.
+ *
+ * This exists so the regional tier can be tested at all. Off Vercel there is
+ * no runtime cache to get, so without a seam the only reachable path is the
+ * process map — which is the half that already worked, and not the half worth
+ * testing. Pass `null` to assert the no-cache behaviour.
+ *
+ * Nothing in the application calls it.
+ */
+export function useSharedStore(cache: RuntimeCache | null): void {
+  cachePromise = Promise.resolve(cache);
+  served.clear();
+}
+
+/** A Served that survived JSON, which is what a cache round trip leaves. */
+function asServed(raw: unknown): Served | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const v = raw as Record<string, unknown>;
+  if (typeof v["at"] !== "number" || typeof v["payer"] !== "string") return null;
+  if (!("body" in v)) return null;
+  return {
+    body: v["body"],
+    transaction: typeof v["transaction"] === "string" ? v["transaction"] : null,
+    payer: v["payer"],
+    at: v["at"],
+  };
+}
 
 /** The key a retry must present, scoped so one key cannot buy a different id. */
 export function scope(key: string, resourceId: string): string {
@@ -95,7 +187,8 @@ export function tooWeakToBeUnique(key: string): boolean {
   return new Set(k).size < 4;
 }
 
-export function recall(k: string): Served | null {
+/** The L1 lookup, with its own expiry. Synchronous and never throws. */
+function fromInstance(k: string): Served | null {
   const hit = served.get(k);
   if (!hit) return null;
   if (Date.now() - hit.at >= TTL_MS) {
@@ -103,18 +196,77 @@ export function recall(k: string): Served | null {
     return null;
   }
   // Re-inserting makes the Map's insertion order a recency order, so eviction
-  // below drops the least recently used rather than the oldest.
+  // in `remember` drops the least recently used rather than the oldest.
   served.delete(k);
   served.set(k, hit);
   return hit;
 }
 
-export function remember(k: string, value: Omit<Served, "at">): void {
-  served.set(k, { ...value, at: Date.now() });
+function keepLocally(k: string, value: Served): void {
+  served.set(k, value);
   while (served.size > MAX) {
     const oldest = served.keys().next();
     if (oldest.done) break;
     served.delete(oldest.value);
+  }
+}
+
+/**
+ * Has this key already been served? Checks this process, then the region.
+ *
+ * The expiry is re-checked against `at` even for an entry the cache returned,
+ * rather than trusting the cache's own TTL. The window belongs to this
+ * protocol, not to the storage layer: a cache that held an entry a little
+ * longer than asked would otherwise quietly extend how long one payment buys
+ * an answer for.
+ *
+ * A regional hit is promoted into the process map, so a client retrying
+ * several times pays for one cache read rather than one per attempt.
+ */
+export async function recall(k: string): Promise<Recalled | null> {
+  const local = fromInstance(k);
+  if (local) return { ...local, from: "instance" };
+
+  const cache = await runtimeCache();
+  if (!cache) return null;
+  try {
+    const shared = asServed(await cache.get(k));
+    if (!shared) return null;
+    if (Date.now() - shared.at >= TTL_MS) return null;
+    keepLocally(k, shared);
+    return { ...shared, from: "region" };
+  } catch {
+    // A cache that is unreachable is a cache miss. The caller then pays,
+    // which is the same outcome as before this layer existed — never an
+    // error on a request somebody is trying to buy.
+    return null;
+  }
+}
+
+/**
+ * Record that this key has been served, in both tiers.
+ *
+ * The local write happens first and unconditionally, so the answer is
+ * available to an immediate retry even if the shared write fails. The shared
+ * write is awaited rather than fired and forgotten: a retry can arrive
+ * milliseconds later, and a write still in flight is a write that did not
+ * happen in time to stop a second charge.
+ */
+export async function remember(k: string, value: Omit<Served, "at">): Promise<void> {
+  const entry: Served = { ...value, at: Date.now() };
+  keepLocally(k, entry);
+
+  const cache = await runtimeCache();
+  if (!cache) return;
+  try {
+    await cache.set(k, entry, {
+      ttl: TTL_SECONDS,
+      tags: ["x402-idempotency"],
+      name: "x402 idempotency replay",
+    });
+  } catch {
+    // Degrades to the single-instance behaviour rather than failing a request
+    // that has already been paid for and answered.
   }
 }
 

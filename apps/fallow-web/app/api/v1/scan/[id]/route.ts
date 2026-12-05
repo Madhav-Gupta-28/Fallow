@@ -109,7 +109,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   const idem = idemKey ? scope(idemKey.trim(), asked) : null;
   if (idem) {
-    const before = recall(idem);
+    const before = await recall(idem);
     if (before) {
       const body = before.body as Record<string, unknown>;
       return json(
@@ -120,12 +120,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             settled: true,
             charged: false,
             note:
-              "already bought under this Idempotency-Key on this instance — no payment was " +
-              "requested and none was taken. Note the scope: this store is per-process, so a " +
-              "retry that lands on a cold instance is asked to pay again. A retry carrying the " +
-              "SAME signed payment is safe either way, because Hedera rejects a duplicate " +
-              "transaction id and that is treated as settled.",
-            replayedFrom: "an in-process store, not shared between instances",
+              "already bought under this Idempotency-Key — no payment was requested and none " +
+              "was taken, so you were not charged a second time. The scope, stated rather than " +
+              "implied: this is a regional store with a ten-minute life, so a retry routed to " +
+              "another region, or arriving after eviction, is asked to pay again. A retry " +
+              "carrying the SAME signed payment is safe regardless, because Hedera rejects a " +
+              "duplicate transaction id and that is treated as settled.",
+            /** `region` = the shared Runtime Cache. `instance` = this process. */
+            replayedFrom: before.from,
           },
         },
         200,
@@ -284,8 +286,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   // Kept against the key, so the retry above has something to hand back
   // instead of taking a second payment. Stored after the work rather than
   // before it: an answer that was never produced is not one worth replaying.
+  //
+  // Awaited, not fired and forgotten: a retry can arrive milliseconds later,
+  // and a write still in flight is a write that did not happen in time to
+  // stop a second charge.
   if (idem) {
-    remember(idem, { body, transaction: settlement.transaction ?? null, payer });
+    await remember(idem, { body, transaction: settlement.transaction ?? null, payer });
   }
 
   return json(body, 200, settlement.headers);
