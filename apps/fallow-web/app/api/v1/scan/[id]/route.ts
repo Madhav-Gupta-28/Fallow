@@ -1,9 +1,19 @@
 import { buildPaidScanServer, contextFor, DEFAULT_ROUTE } from "@fallow/x402/server";
 import type { x402HTTPResourceServer } from "@x402/core/server";
 import { runScan, ScanFailed } from "@/lib/scan";
-import { alreadySettled, recall, remember, scope } from "@/lib/idempotency";
+import { alreadySettled, recall, remember, scope, tooWeakToBeUnique } from "@/lib/idempotency";
 import { bookRevenue } from "@/lib/revenue";
 
+/*
+ * Never cached, unlike the pages.
+ *
+ * Every page in this app is rendered on a revalidate interval, because a
+ * figure about a public account is still checkable when it is forty-five
+ * seconds old and the page prints the second it was read. No API route that
+ * handles money may do that: this one takes a payment, and the pay routes
+ * build and verify transactions, where a cached answer is a correctness bug
+ * wearing a fast page's clothes.
+ */
 export const dynamic = "force-dynamic";
 
 /**
@@ -75,6 +85,27 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
    * about a public account, not somebody's prompt.
    */
   const idemKey = req.headers.get("idempotency-key") ?? req.headers.get("Idempotency-Key");
+  if (idemKey && tooWeakToBeUnique(idemKey)) {
+    /*
+     * A key that is not unique is not an idempotency key.
+     *
+     * This check cannot know who is asking — it runs before any payment, so
+     * there is no payer to scope the key to — which means a guessable key
+     * would hand one buyer's paid answer to the next caller who guessed it.
+     * Refused rather than ignored: ignoring it would quietly take a second
+     * payment from the honest caller instead.
+     */
+    return json(
+      {
+        error: "weak-idempotency-key",
+        message:
+          "Idempotency-Key must be unique to this request: at least 16 characters, and not a " +
+          "constant like \"1\" or \"test\". A key anyone could guess would hand your paid answer " +
+          "to the next caller who guessed it. A UUID is the usual choice.",
+      },
+      400,
+    );
+  }
   const idem = idemKey ? scope(idemKey.trim(), asked) : null;
   if (idem) {
     const before = recall(idem);
@@ -199,11 +230,30 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     throw err;
   }
 
+  /*
+   * What was actually paid, in the asset it was actually paid in.
+   *
+   * This route quotes two prices and lets the buyer pick — HBAR, and the same
+   * price in USDC — and then reported the HBAR one to everybody. A buyer who
+   * took the USDC quote got a receipt saying they had sent 19,158,557 tinybar
+   * of HBAR, and the REVENUE record written beside it said the same. The
+   * first real third-party customer paid in USDC, so that receipt was wrong
+   * on the only sale that mattered.
+   *
+   * `paymentRequirements` is the requirement the SERVER matched the payload
+   * against, not the one the payload claims, so it cannot be steered by the
+   * caller. `settlement.amount` takes precedence where the scheme reports a
+   * settled amount that differs from the authorised one.
+   */
+  const paidAsset = String(result.paymentRequirements.asset);
+  const paidAmount = String(settlement.amount ?? result.paymentRequirements.amount);
+
   // --- book it. Never fails the response.
   const payer = settlement.payer ?? "unknown";
   const booked = await bookRevenue({
     payer,
-    amountTinybar: PRICE_TINYBAR,
+    amountTinybar: paidAmount,
+    asset: paidAsset,
     what: `paid scan of ${blueprint.id}`,
   });
 
@@ -213,8 +263,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     read: meta,
     payment: {
       payer,
-      amountTinybar: PRICE_TINYBAR,
-      asset: "0.0.0",
+      // Named for tinybar because that is what it is when the asset is HBAR.
+      // For any other asset it is that token's smallest unit, which `asset`
+      // identifies — the figure and the thing it counts travel together.
+      amountTinybar: paidAmount,
+      asset: paidAsset,
       network: NETWORK,
       transaction: settlement.transaction ?? null,
       settled: true,

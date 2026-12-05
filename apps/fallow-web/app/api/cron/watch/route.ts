@@ -9,10 +9,16 @@ export const maxDuration = 60;
  * The daily pass, run by the platform rather than by somebody's laptop.
  *
  * Fallow sells a watch: pay once and the account is checked every day, and
- * you are told when what it earns changes. A promise like that is only worth
- * what the schedule behind it is worth, and until now the schedule was a
- * script somebody ran by hand. A laptop that is closed is a watch that did
- * not happen, and the buyer would have no way of knowing.
+ * every check is committed to a public topic so the buyer can prove it
+ * happened. A promise like that is only worth what the schedule behind it is
+ * worth, and until now the schedule was a script somebody ran by hand. A
+ * laptop that is closed is a watch that did not happen, and the buyer would
+ * have no way of knowing.
+ *
+ * What this does not do is push anybody a message, and it does not report a
+ * transition — see the note on `previous` below. The watch as it stands is a
+ * verifiable daily check, which is less than the page used to claim and
+ * exactly what the code does.
  *
  * Nothing here needs a machine of ours to stay awake. Vercel's scheduler
  * calls this once a day; the state it works from is the HCS topic, which is
@@ -87,7 +93,16 @@ export async function GET(req: Request) {
     }
   }
 
-  const previous = new Map(); // first pass each run; the topic holds the history
+  /*
+   * No previous observation, so every watch reports `first`.
+   *
+   * The comment here used to say "the topic holds the history", which is not
+   * true in the way it needed to be: the topic holds each pass's Merkle root,
+   * and a root cannot be read back into the observations that produced it.
+   * Detecting a change needs the previous observation itself, which nothing
+   * stores. See `runPass` in @fallow/agent for what closing that requires.
+   */
+  const previous = new Map<string, never>();
   const pass = runPass(observations, previous);
 
   /*

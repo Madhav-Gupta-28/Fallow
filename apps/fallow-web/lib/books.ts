@@ -78,6 +78,11 @@ export type Reconciliation = {
   /** Spend the chain has and the ledger does not. Zero is the goal, not the default. */
   readonly unbookedTinybar: string;
   readonly overbookedTinybar: string;
+  /**
+   * Booked amounts left out of the tinybar total because they are in an asset
+   * with no published price to convert them at. Named, never added.
+   */
+  readonly unconvertible: readonly string[];
   /** Credits that arrived and were not counted as sales, with the reason. */
   readonly uncounted: ReadonlyArray<{
     payer: string;
@@ -312,6 +317,7 @@ async function computeBooks(): Promise<BooksView> {
         bookedTinybar: r.bookedTinybar.toString(),
         unbookedTinybar: r.unbookedTinybar.toString(),
         overbookedTinybar: r.overbookedTinybar.toString(),
+        unconvertible: [...rev.unconvertible],
         uncounted: rev.uncounted.map((u) => ({
           payer: u.payer,
           amountTinybar: u.amountTinybar.toString(),

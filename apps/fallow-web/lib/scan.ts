@@ -108,10 +108,40 @@ export async function runScan(rawId: string): Promise<ScanResult> {
   const key = rawId.trim().toLowerCase();
   const hit = cachedScan(key);
   if (hit) return hit;
-  const fresh = await readScan(rawId);
-  remember(key, fresh);
-  return fresh;
+
+  /*
+   * One scan at a time per id, not one per caller.
+   *
+   * The cache above only helps the SECOND caller, and only once the first has
+   * finished. Twenty people opening the same link at once all missed it and
+   * all started their own walk — thirteen mirror-node requests each, against
+   * a public endpoint that costs Hedera money and charges nobody for it, for
+   * one answer they were going to share anyway. `lib/memo.ts` has done this
+   * for every page on the site since the day the homepage was measured; the
+   * scan itself, which is the expensive one, did not.
+   *
+   * A rejection is never shared beyond the callers already waiting: the entry
+   * is cleared in `finally` and only a fulfilled result is cached, so a mirror
+   * hiccup is retried by the next visitor rather than served to everybody for
+   * the next thirty seconds.
+   */
+  const running = inflight.get(key);
+  if (running) return running;
+
+  const work = (async () => {
+    const fresh = await readScan(rawId);
+    remember(key, fresh);
+    return fresh;
+  })();
+  inflight.set(key, work);
+  try {
+    return await work;
+  } finally {
+    inflight.delete(key);
+  }
 }
+
+const inflight = new Map<string, Promise<ScanResult>>();
 
 async function readScan(rawId: string): Promise<ScanResult> {
   const mc = new MirrorClient({ base: MIRROR, timeoutMs: 15_000, retries: 2 });

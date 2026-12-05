@@ -41,6 +41,37 @@ export function scope(key: string, resourceId: string): string {
   return `${resourceId}\u0000${key}`;
 }
 
+/**
+ * Whether a key is unique enough to be trusted as one.
+ *
+ * Nothing here can tell two callers apart. The whole point of the check is
+ * that it runs BEFORE a payment is asked for, so there is no payer yet, no
+ * signature and no session — only the key the caller chose. That is fine when
+ * the key is unique to the request, which is what the idempotency convention
+ * asks for, and it is a hole when it is not: a second caller sending
+ * `Idempotency-Key: 1` for the same id inside the window is handed the first
+ * caller's paid answer, free, under a note telling them they had already
+ * bought it. Which they had not.
+ *
+ * So a weak key is refused rather than honoured. Refusing is safe in a way
+ * that ignoring is not — ignoring a weak key would silently take a second
+ * payment, which is the exact fault this file exists to prevent — and the
+ * refusal says what to send instead.
+ */
+const WEAK = new Set([
+  "1", "0", "a", "x", "id", "no", "key", "test", "none", "null", "true", "false",
+  "idempotency-key", "scan", "fallow", "default", "placeholder", "changeme", "abc", "123",
+]);
+
+export function tooWeakToBeUnique(key: string): boolean {
+  const k = key.trim().toLowerCase();
+  if (k.length < 16) return true;
+  if (WEAK.has(k)) return true;
+  // A key of one repeated character carries no more information than that
+  // character, whatever its length.
+  return new Set(k).size < 4;
+}
+
 export function recall(k: string): Served | null {
   const hit = served.get(k);
   if (!hit) return null;

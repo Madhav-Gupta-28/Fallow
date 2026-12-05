@@ -16,17 +16,16 @@ import { memo } from "@/lib/memo";
  * paid the full read. Measured against production: a fresh render costs
  * roughly half a second, and every visitor was paying it.
  *
- * node reward rates change at a staking-period boundary, not per visitor, and the page prints the moment it read, so what is shown stays
- * checkable either way. Every API route keeps `force-dynamic` — the paid one
- * takes money and the pay routes build and verify transactions, where a
- * cached answer is a correctness bug rather than a fast page.
+ * Node reward rates change at a staking-period boundary, not per visitor, and
+ * the page prints the moment it read, so what is shown stays checkable either
+ * way.
  */
 export const revalidate = 45;
 
 export const metadata: Metadata = {
   title: "Watch an account — Fallow",
   description:
-    "A node that quietly stops paying looks exactly like one that doesn't. Fallow checks daily and tells you when it changes.",
+    "A node that quietly stops paying looks exactly like one that doesn't. Fallow checks yours every day and commits each check to a public topic.",
 };
 
 const TOPIC = process.env["FALLOW_TOPIC_ID"] ?? "";
@@ -189,12 +188,20 @@ export default async function WatchPage() {
       <section className="section">
         <p className="kicker">THE SUBSCRIPTION</p>
         <h2 style={{ marginTop: "0.7rem" }}>
-          Pay once. <span className="hl">Get told.</span>
+          Pay once. <span className="hl">Get checked, daily.</span>
         </h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>
           {priceHbar} HBAR for thirty days — about three cents. Checked daily against all
-          twenty-six faults, not only staking. You hear from us when something changes and not
-          otherwise, because a subscriber told the same true thing every day stops reading.
+          twenty-six faults, not only staking. Every pass commits to what it saw on Fallow&apos;s
+          public topic, so you can prove the check happened — and read what it found — by
+          replaying the topic rather than by asking us.
+        </p>
+        <p className="typed muted" style={{ fontSize: 13, marginTop: "0.6rem", maxWidth: "48ch" }}>
+          Plainly, because the distinction is worth more than the sales line it costs: this
+          publishes a daily check you can verify, and it does not yet push you a message. Telling
+          you what <em>changed</em> needs the previous observation kept somewhere a later pass can
+          read it, and a scheduled pass holding the agent key to write it. Neither is true today,
+          and saying otherwise would be the sort of claim this whole project exists to catch.
         </p>
         <WatchBuy priceHbar={priceHbar} />
         <div style={{ marginTop: "0.9rem" }}>

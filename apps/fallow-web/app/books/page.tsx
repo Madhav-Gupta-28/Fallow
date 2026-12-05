@@ -11,10 +11,9 @@ import { Flow } from "./Flow";
  * paid the full read. Measured against production: a fresh render costs
  * roughly half a second, and every visitor was paying it.
  *
- * the topic does not change between two people opening this a second apart, and the page prints the moment it read, so what is shown stays
- * checkable either way. Every API route keeps `force-dynamic` — the paid one
- * takes money and the pay routes build and verify transactions, where a
- * cached answer is a correctness bug rather than a fast page.
+ * The topic does not change between two people opening this a second apart,
+ * and the page prints the moment it read, so what is shown stays checkable
+ * either way.
  */
 export const revalidate = 45;
 
@@ -208,6 +207,15 @@ export default async function BooksPage() {
             whole HBAR reported a clean zero under a heading that said they matched.
           </p>
         
+          {r.unconvertible.length > 0 && (
+            <p className="why" style={{ marginTop: "1.2rem", borderLeftColor: "var(--seal)" }}>
+              <b>Booked in an asset with no published price.</b>{" "}
+              {r.unconvertible.join("; ")} — left out of the tinybar total above rather than added
+              to it, because a total that absorbs units it cannot convert is wrong by however many
+              decimal places separate them.
+            </p>
+          )}
+
           {r.uncounted.length > 0 && (
             <div style={{ marginTop: "1.4rem" }}>
               <p className="kicker">ARRIVED, NOT COUNTED AS A SALE</p>

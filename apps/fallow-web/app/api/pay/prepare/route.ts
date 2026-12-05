@@ -42,6 +42,28 @@ export async function POST(req: Request) {
   const id = String(body.id ?? "").trim();
   const buyer = String(body.buyer ?? "").trim();
   if (!id) return json({ error: "bad-request", message: "which id should be scanned?" }, 400);
+  /*
+   * The id goes into the transaction memo, so it is validated here and not
+   * merely used.
+   *
+   * `buyer` was checked and `id` was not, and the two end up in the same
+   * place. An id of the wrong shape produced a memo the agent's parser cannot
+   * match — the pattern is anchored — so the payment went through and bought
+   * nothing, with no error anywhere to say why. A memo is also capped at 100
+   * bytes, which a long enough id would simply have blown up on.
+   */
+  if (!ID.test(id)) {
+    return json(
+      {
+        error: "bad-id",
+        message:
+          `${JSON.stringify(id)} is not a Hedera id. The id is written into the payment's memo, ` +
+          "which is what tells Fallow what the payment bought, so it has to be a plain " +
+          "shard.realm.num like 0.0.8428337.",
+      },
+      400,
+    );
+  }
   if (!ID.test(buyer)) {
     return json(
       { error: "bad-buyer", message: `${JSON.stringify(buyer)} is not a Hedera account id` },

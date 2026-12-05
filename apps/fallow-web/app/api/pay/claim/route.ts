@@ -15,13 +15,23 @@ export const dynamic = "force-dynamic";
  *   1. the transaction succeeded;
  *   2. the agent's account was credited;
  *   3. the credit is at least the asking price;
- *   4. it happened recently enough to be this purchase.
+ *   4. it happened recently enough to be this purchase;
+ *   5. the memo names the id being claimed.
  *
- * Only then does it scan. A caller who invents a transaction id gets nothing,
- * and a caller who replays someone else's real payment gets a scan that was
- * genuinely paid for — which is why no attempt is made to bind a payment to a
- * session. The price is three cents and the product is a public read; a
- * replay window measured in minutes is not worth a database.
+ * The fifth check was missing, and its absence was worth more than the other
+ * four put together. Payment and product were two separate query parameters
+ * that were never compared, so one payment bought an unbounded number of
+ * DIFFERENT scans: pay for `0.0.A`, then claim `0.0.B`, `0.0.C` and so on for
+ * the next thirty minutes. The replay of a single answer was considered and
+ * accepted on purpose — three cents, a public read — but that is not what
+ * this was. The binding already existed and was simply not read: the memo
+ * `fallow:scan:<id>` is set when the transaction is built, so what was bought
+ * is settled inside the payment where it cannot be argued about afterwards.
+ *
+ * A payment made through an injected EVM wallet carries no memo, because an
+ * EVM value transfer has nowhere to put one. Those are still accepted and the
+ * response says plainly that nothing bound them, rather than implying a check
+ * that did not happen.
  */
 
 const AGENT = process.env["FALLOW_AGENT_ACCOUNT"] ?? "";
@@ -37,8 +47,13 @@ const json = (b: unknown, status = 200) =>
 type MirrorTx = {
   result?: string;
   consensus_timestamp?: string;
+  /** The transaction memo, base64 as the mirror node returns it. */
+  memo_base64?: string | null;
   transfers?: { account?: string; amount?: number | string }[];
 };
+
+/** What a payment says it was for, when it says anything. */
+const BOUGHT = /^fallow:(scan|watch):(\d{1,10}\.\d{1,10}\.\d{1,10})$/;
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -205,6 +220,32 @@ export async function GET(req: Request) {
     );
   }
 
+  /*
+   * What this payment says it bought.
+   *
+   * Either product entitles a read of the id it names — a watch is a scan
+   * every day — so the product is not insisted on, only the id. Getting that
+   * wrong in the other direction would charge somebody twice for the account
+   * they are already paying to have watched.
+   */
+  const memo = paid.memo_base64
+    ? Buffer.from(paid.memo_base64, "base64").toString("utf8").trim()
+    : "";
+  const bought = BOUGHT.exec(memo);
+  if (bought && bought[2] !== id) {
+    return json(
+      {
+        error: "wrong-id",
+        message:
+          `that payment bought ${bought[2]} and this request asks for ${id}. ` +
+          "A payment names what it is for in its memo, and it buys that and nothing else.",
+        bought: bought[2],
+        asked: id,
+      },
+      402,
+    );
+  }
+
   const payer = (paid.transfers ?? [])
     .filter((t) => t.account !== AGENT && Number(t.amount ?? 0) < 0)
     .sort((a, b) => Number(a.amount ?? 0) - Number(b.amount ?? 0))[0]?.account;
@@ -227,6 +268,9 @@ export async function GET(req: Request) {
         external,
         consensusTimestamp: paid.consensus_timestamp,
         verifiedAgainst: "the mirror node, not this request",
+        boundBy: bought
+          ? `the memo ${JSON.stringify(memo)}, which names this id`
+          : "nothing — this payment carried no memo, as an EVM transfer cannot",
       },
       blueprint,
       read: { ...meta, requests },

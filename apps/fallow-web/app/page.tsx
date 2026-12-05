@@ -14,10 +14,8 @@ import Link from "next/link";
  * paid the full read. Measured against production: a fresh render costs
  * roughly half a second, and every visitor was paying it.
  *
- * the flagship scan was already held for 60 seconds in memory, and the page prints the moment it read, so what is shown stays
- * checkable either way. Every API route keeps `force-dynamic` — the paid one
- * takes money and the pay routes build and verify transactions, where a
- * cached answer is a correctness bug rather than a fast page.
+ * The flagship scan was already held for 60 seconds in memory, and the page
+ * prints the moment it read, so what is shown stays checkable either way.
  */
 export const revalidate = 60;
 

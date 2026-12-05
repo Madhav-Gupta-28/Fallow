@@ -189,3 +189,35 @@ test("a token arriving alongside the HBAR price is still disclosed", async () =>
   assert.equal(r.uncounted.length, 1, "the token alongside it is not swallowed");
   assert.equal(r.uncounted[0]?.token?.id, "0.0.731861");
 });
+
+test("booked revenue converts USDC at our own price and names what it cannot", async () => {
+  // `Object.values(revenueByAsset).reduce(...)` added every asset together as
+  // though all of it were tinybar. It was right only because every REVENUE
+  // record said HBAR — and the commit that made a USDC sale record as USDC
+  // would have turned 10,000 units of a six-decimal token into 10,000
+  // tinybar: eight orders of magnitude out, understating revenue, in the one
+  // figure this track is judged on.
+  const rec = (asset: string, amount: string, seq: number) => ({
+    sequenceNumber: seq,
+    consensusTimestamp: `179639200${seq}.0`,
+    record: {
+      type: "REVENUE" as const,
+      ts: `179639200${seq}`,
+      payer: "0.0.10890485",
+      amountTinybar: amount,
+      asset,
+      what: "paid scan",
+    },
+  });
+  const books = reduceBooks(
+    [rec("0.0.0", String(PRICE), 1), rec(USDC, "20000", 2), rec("0.0.731861", "5000", 3)],
+    new Set(),
+    0,
+  );
+  const out = await reconcileRevenue(
+    mirrorOf([]), AGENT, books, new Set(), 10, PRICES, USDC, USDC_UNIT_PRICE, PRICE,
+  );
+  // One HBAR sale, plus two USDC sales' worth at the price we publish.
+  assert.equal(out.bookedTinybar, PRICE + PRICE * 2n, "USDC converts at our own quote");
+  assert.deepEqual(out.unconvertible, ["5000 units of 0.0.731861"], "and the rest is named, not added");
+});

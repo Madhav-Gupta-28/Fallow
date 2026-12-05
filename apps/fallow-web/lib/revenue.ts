@@ -20,7 +20,17 @@ export type BookResult =
 
 export async function bookRevenue(entry: {
   readonly payer: string;
+  /** The amount in the asset's own smallest unit: tinybar for HBAR. */
   readonly amountTinybar: string;
+  /**
+   * The asset that was paid. `"0.0.0"` is HBAR.
+   *
+   * It was hardcoded to HBAR while the route it serves quotes two prices, so
+   * a USDC sale was recorded as though ten thousand units of a six-decimal
+   * token were ten thousand tinybar. Passing it in is the only way the record
+   * can be true for both quotes.
+   */
+  readonly asset?: string;
   readonly what: string;
 }): Promise<BookResult> {
   const topicId = process.env["FALLOW_TOPIC_ID"];
@@ -47,7 +57,7 @@ export async function bookRevenue(entry: {
           ts: String(Math.floor(Date.now() / 1000)),
           payer: entry.payer,
           amountTinybar: entry.amountTinybar,
-          asset: "0.0.0",
+          asset: entry.asset ?? "0.0.0",
           what: entry.what.slice(0, 200),
         },
         // Recording a sale is always worth one message: it is the evidence for

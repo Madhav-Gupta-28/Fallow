@@ -50,7 +50,6 @@ export type Observation = {
  */
 export type AlertKind =
   | "first"
-  | "node-left-address-book"
   | "rate-fell-below-cap"
   | "rate-returned-to-cap"
   | "stake-changed"
@@ -197,6 +196,25 @@ export type Pass = {
   readonly leaves: readonly string[];
 };
 
+/**
+ * `previous` is empty in both callers today, and that is a limit, not a bug
+ * here.
+ *
+ * `diff` needs the last observation to report a transition, and nothing
+ * persists one: a BATCH record commits to the Merkle ROOT of a pass, which
+ * proves the check happened and lets a subscriber verify an observation they
+ * already hold, but a root cannot be read back into the observations that
+ * made it. So every pass currently reports `first` for every watch, and the
+ * four transition kinds below are reachable only for a caller that supplies
+ * the previous pass.
+ *
+ * Both halves of fixing that are deliberate choices the operator has to make
+ * rather than defaults this code can take: the observations must be persisted
+ * somewhere a later pass can read them, and the scheduled pass must hold the
+ * agent key to write them, which the web deployment does not. Until then this
+ * is a watch that provably checks and reports state, not one that reports
+ * change — and the page says so in those words rather than better ones.
+ */
 export function runPass(
   current: readonly Observation[],
   previous: ReadonlyMap<string, Observation>,

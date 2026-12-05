@@ -354,6 +354,11 @@ export type RevenueReconciliation = {
    * was counted is always visible rather than inferred.
    */
   readonly uncounted: readonly UncountedCredit[];
+  /**
+   * Booked amounts left out of `bookedTinybar` because they are in an asset
+   * this agent cannot convert at a price it published. Named, never added.
+   */
+  readonly unconvertible: readonly string[];
   readonly receivedTinybar: bigint;
   readonly externalTinybar: bigint;
   readonly bookedTinybar: bigint;
@@ -623,11 +628,42 @@ export async function reconcileRevenue(
   const externalTinybar = received
     .filter((r) => r.external)
     .reduce((a, r) => a + r.amountTinybar, 0n);
-  const booked = Object.values(books.revenueByAsset).reduce((a, b) => a + b, 0n);
+  /*
+   * What the ledger says was earned, in tinybar, adding nothing it cannot convert.
+   *
+   * This was `Object.values(revenueByAsset).reduce(...)`, which adds every
+   * asset's total together as though they were all tinybar. It was correct
+   * only by accident: every REVENUE record ever written said HBAR, because
+   * the route that writes them hardcoded the asset. The moment that was fixed
+   * so a USDC sale records as USDC, ten thousand units of a six-decimal token
+   * would have been added to a tinybar total as ten thousand tinybar — an
+   * eight-order-of-magnitude error, understating revenue, in the figure the
+   * whole track is judged on.
+   *
+   * USDC converts at the price this agent publishes, not at a market rate,
+   * for the same reason a USDC sale is counted at that price: the two quotes
+   * ARE the same price. Anything else is left out and named, because a total
+   * that silently absorbs units it does not understand is the fault this file
+   * spent two commits removing everywhere else.
+   */
+  let booked = 0n;
+  const unconvertible: string[] = [];
+  for (const [asset, amount] of Object.entries(books.revenueByAsset)) {
+    if (asset === "0.0.0") {
+      booked += amount;
+    } else if (usdcToken && asset === usdcToken && usdcUnitPrice > 0n) {
+      booked += (amount / usdcUnitPrice) * usdcEquivalentTinybar;
+      const over = amount % usdcUnitPrice;
+      if (over !== 0n) unconvertible.push(`${over} units of ${asset} over a whole number of sales`);
+    } else {
+      unconvertible.push(`${amount} units of ${asset}`);
+    }
+  }
 
   return {
     received,
     uncounted,
+    unconvertible,
     receivedTinybar,
     externalTinybar,
     bookedTinybar: booked,
