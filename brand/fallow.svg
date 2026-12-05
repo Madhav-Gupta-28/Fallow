@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Fallow">
+  <title>Fallow</title>
+  <rect width="120" height="120" rx="10" fill="#fbfaf6"/>
+  <rect x="22" y="22" width="76" height="76" fill="none" stroke="#111111" stroke-width="7"/>
+  <g stroke="#111111" stroke-width="6.5" stroke-linecap="square">
+    <line x1="35" y1="42" x2="85" y2="42"/>
+    <line x1="35" y1="56" x2="85" y2="56"/>
+    <line x1="35" y1="84" x2="85" y2="84"/>
+  </g>
+  <line x1="35" y1="70" x2="55" y2="70" stroke="#d4161b" stroke-width="6.5" stroke-linecap="square"/>
+</svg>
