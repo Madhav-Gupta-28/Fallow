@@ -3,6 +3,7 @@ import { runScan } from "@/lib/scan";
 import { SurveyForm } from "./SurveyForm";
 import { Loop } from "./Loop";
 import { UseCases } from "./UseCases";
+import { Products } from "./Products";
 import Link from "next/link";
 
 /*
@@ -55,6 +56,10 @@ async function flagship(): Promise<Flagship | null> {
   return value;
 }
 
+const PRICE_HBAR = (
+  Number(BigInt(process.env["FALLOW_PRICE_TINYBAR"] ?? "19158557")) / 1e8
+).toFixed(8).replace(/0+$/, "");
+
 const n = (x: number, max = 0) =>
   x.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: max });
 
@@ -88,6 +93,14 @@ export default function Home() {
         <Exhibit />
       </Suspense>
 
+
+      <section className="section">
+        <p className="kicker">TWO PRODUCTS</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "22ch" }}>
+          A survey, and a <span className="hl">standing order</span>.
+        </h2>
+        <Products priceHbar={PRICE_HBAR} />
+      </section>
 
       <section className="section">
         <p className="kicker">WHAT ELSE IT READS</p>

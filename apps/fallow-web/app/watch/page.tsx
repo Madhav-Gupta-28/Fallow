@@ -6,6 +6,7 @@ import { WatchBuy } from "./WatchBuy";
 import { Drift } from "./Drift";
 import { PayInjected } from "@/app/PayInjected";
 import { memo } from "@/lib/memo";
+import Link from "next/link";
 
 /*
  * Rendered at most once every 45 seconds, not once per visitor.
@@ -111,11 +112,18 @@ export default async function WatchPage() {
 
   return (
     <main className="doc" style={{ paddingTop: "2.6rem" }}>
-      <p className="kicker">WATCH · HEDERA MAINNET</p>
+      <p className="kicker">THE SECOND PRODUCT · HEDERA MAINNET</p>
 
       <h1 style={{ marginTop: "0.8rem", maxWidth: "16ch" }}>
         Nothing changed in your wallet. <span className="hl">Your income did.</span>
       </h1>
+
+      <p className="lede lede-wide" style={{ marginTop: "1.2rem" }}>
+        Fallow sells two things. The <Link className="lnk" href="/">survey</Link> answers the question
+        once. This is the same question asked every day for thirty, because the answer changes
+        without anybody touching the account — and it is the half a one-off reading cannot do.
+      </p>
+
         <Drift />
 
       {worst && (
@@ -225,7 +233,9 @@ export default async function WatchPage() {
               <tbody>
                 {w.rows.map((r) => (
                   <tr key={`${r.target}:${r.payer}`}>
-                    <td className="typed"><a className="lnk" href={`/scan/${r.target}`}>{r.target}</a></td>
+                    <td className="typed">
+                      <Link className="lnk" href={`/scan/${r.target}`}>{r.target}</Link>
+                    </td>
                     <td className="typed">{r.payer}</td>
                     <td className="num">{r.daysLeft}</td>
                   </tr>

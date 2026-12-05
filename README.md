@@ -8,6 +8,13 @@ transaction that fixes it.
 
 It never takes custody and never holds your key.
 
+**There are two products.** The **survey** answers the question once — free on the page, $0.01
+for the agent endpoint. The **watch** asks it again every day for thirty, for the same $0.01,
+because the answer changes without anybody touching the account: a node that fills up quietly
+stops paying the full rate and nothing in the wallet looks different. Both are paid in HBAR or
+USDC, both are recorded on the same public HCS topic, and because both cost the same, the
+payment's memo says which was bought rather than the amount.
+
 ---
 
 ## The problem, in one example
@@ -190,9 +197,67 @@ Fallow never sees your key — the payment is signed on your machine. Your payme
 in Fallow's own books at [`/books`](https://fallow-hedera.vercel.app/books), flagged as
 external because it came from an account Fallow does not control.
 
+## The watch — the second product
+
+A scan is a reading. The watch is the standing order, and it exists because of what the
+scanner found: node death happens once and is fixed once, but **dilution is continuous**.
+Read from the address book on 5 December 2026, **five of thirty-one nodes** were paying below
+the cap — node 20 at `reward_rate_start` 2401 against a cap of 4967, **51.7% under**, with
+930,662,699 HBAR elected to it. 2,799,811,487 HBAR sits on reduced-rate nodes between them.
+Nobody on those nodes sees anything wrong: the wallet says staked, a reward does arrive, and
+it is about half the size it should be.
+
+Those figures are a reading, not a constant — they had already drifted from the ones recorded
+in `watch.ts` the day before — so the page recomputes all of them from `/network/nodes` on
+every load rather than printing them from here. Which nodes are diluted changes as stake
+moves, and that is exactly what a one-off survey cannot tell you.
+
+```bash
+# the same five, straight from the chain. Two pages, because /network/nodes
+# serves 25 at a time whatever limit you ask for — and there are 31 nodes, so
+# a single-page read computes the cap from an incomplete list. That mistake
+# once had this project reporting that node 43 did not exist.
+M=https://mainnet-public.mirrornode.hedera.com/api/v1
+curl -s "$M/network/nodes?limit=25" > p1.json
+curl -s "https://mainnet-public.mirrornode.hedera.com$(jq -r .links.next p1.json)" > p2.json
+jq -s '[.[].nodes[] | {node_id, reward_rate_start}]
+       | (max_by(.reward_rate_start).reward_rate_start) as $cap
+       | {cap: $cap, under: map(select(.reward_rate_start < $cap)) | map(.node_id)}' p1.json p2.json
+# → {"cap":4967,"under":[1,5,12,20,31]}   ... from all 31 nodes, not 25
+```
+
+<https://fallow-hedera.vercel.app/watch> — the live list of diluted nodes is recomputed from
+the address book on every load, and the register at the bottom is the subscriptions
+themselves, reduced from the topic.
+
+```bash
+# who is being watched, and when they were last checked — no key, no account
+curl -s https://fallow-hedera.vercel.app/api/watch | jq '{watches, lastPass}'
+```
+
+Buying one is a transfer with the instruction in the memo, so what was bought is settled
+inside the payment rather than in a request that could be disputed afterwards:
+
+```
+fallow:watch:<the account to watch>
+```
+
+The subscription then lives on the topic as a `WATCH` record — target, payer, expiry and the
+transaction that paid for it — so a subscriber can prove what they bought by replaying a
+public topic instead of asking the seller. Each daily pass publishes a `BATCH` record
+committing to the Merkle root of every observation it made, which is what stops "no news"
+from being indistinguishable from "nobody looked".
+
+**What it does not do, stated plainly**, because the distinction is worth more than the sales
+line it costs: it publishes a daily check you can verify, and it does not push you a message.
+Reporting what *changed* needs the previous observation kept somewhere a later pass can read
+it — a Merkle root proves a check happened but cannot be read back into the observations that
+made it — and it needs the scheduled pass to hold the agent key in order to write one. Neither
+is true today. `runPass` in `packages/fallow-agent/src/watch.ts` names both.
+
 ## For a judge
 
-Six checks, none of which requires trusting this repository. Each one is a command.
+Eight checks, none of which requires trusting this repository. Each one is a command.
 
 | Claim | Check it |
 | --- | --- |
@@ -200,9 +265,10 @@ Six checks, none of which requires trusting this repository. Each one is a comma
 | Node 2 really is absent from the address book | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.id=eq:2" \| jq '.nodes\|length'` → `0` |
 | The account really is staked to it | `curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/0.0.8428337" \| jq '{staked_node_id, pending_reward}'` |
 | The figures come out of the code, not a slide | `curl -s https://fallow-hedera.vercel.app/api/scan/0.0.8428337 \| jq .blueprint` |
-| The tests run with no network and no key | `pnpm install && pnpm test` → 100 pass |
+| The tests run with no network and no key | `pnpm install && pnpm test` → 131 pass |
 | The specification still matches the chain | `pnpm verify` → 81 checks against live mainnet |
 | Whether the agent is actually profitable | <https://fallow-hedera.vercel.app/books> — five qualifications, each computed from the HCS topic |
+| A subscription exists and is checked | `curl -s https://fallow-hedera.vercel.app/api/watch \| jq '{watches, lastPass}'` |
 
 Two more things worth a minute:
 
@@ -220,9 +286,15 @@ Two more things worth a minute:
 The app lives in `apps/fallow-web` inside a pnpm workspace, so the Vercel project's **Root
 Directory** must be set to `apps/fallow-web` with the framework left on auto-detect. Vercel
 then installs from the workspace root, which is what makes `@fallow/core` and
-`@fallow/mirror` resolvable. There is deliberately no `vercel.json`: build and install
-overrides at the repository root make Vercel look for Next.js in the root `package.json`,
-where it is not, and the deploy fails with "No Next.js version detected".
+`@fallow/mirror` resolvable. There is deliberately no `vercel.json` **at the repository
+root**: build and install overrides there make Vercel look for Next.js in the root
+`package.json`, where it is not, and the deploy fails with "No Next.js version detected". The
+one `vercel.json` that does exist is inside `apps/fallow-web`, and it carries nothing but the
+daily schedule for the watch:
+
+```json
+{ "crons": [{ "path": "/api/cron/watch", "schedule": "0 3 * * *" }] }
+```
 
 ## Licence
 
