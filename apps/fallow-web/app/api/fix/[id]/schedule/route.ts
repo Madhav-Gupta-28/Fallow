@@ -62,6 +62,36 @@ const AUTHORIZE = "0xf0637961";
  */
 const DEFAULT_WINDOW_SECONDS = 30 * 60;
 
+/**
+ * Only reuse a schedule with real time left on it.
+ *
+ * Reuse saves a cent; handing somebody a schedule that expires while they are
+ * reading it costs them a wallet approval that does nothing, which is worse.
+ * Hedera's default schedule lifetime is the thirty minutes above, so a
+ * twenty-minute reuse window leaves ten minutes of headroom. The cost of
+ * being wrong in this direction is one extra ScheduleCreate; the cost of
+ * being wrong in the other is a holder paying gas for nothing.
+ */
+const REUSE_WINDOW_SECONDS = 20 * 60;
+
+/**
+ * The most schedules this deployment will create in an hour, across everyone.
+ *
+ * Each one costs about a cent and the reading that leads to it is free, so
+ * without a ceiling the bill is set by whoever is most bored. Per-account
+ * reuse does not help there: an attacker with a list of accounts that have
+ * costed findings — and this site publishes that there are 578 of them —
+ * pays nothing to walk it. The agent holds about three HBAR, so thirteen
+ * such calls would empty it.
+ *
+ * So the spend is capped globally rather than per caller, because a caller is
+ * not something a public endpoint can identify. Past the cap the route
+ * refuses the convenience and says so; the unsigned bytes from /api/fix cost
+ * Fallow nothing and keep working for everybody, which is why there is
+ * something honest to fall back to.
+ */
+const SCHEDULES_PER_HOUR = 12;
+
 const json = (b: unknown, status = 200) =>
   Response.json(b, { status, headers: { "cache-control": "no-store" } });
 
@@ -99,7 +129,7 @@ async function existing(
     if (s.executed_timestamp) continue;
     const created = Math.floor(Number(String(s.consensus_timestamp ?? "0").split(".")[0]));
     if (!Number.isFinite(created) || created <= 0) continue;
-    if (nowSeconds - created >= DEFAULT_WINDOW_SECONDS) continue;
+    if (nowSeconds - created >= REUSE_WINDOW_SECONDS) continue;
     return s.schedule_id ?? null;
   }
   return null;
@@ -217,6 +247,51 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   if (!scheduleId) {
+    /*
+     * The ceiling, counted from the chain.
+     *
+     * Every schedule this agent has ever created is on the mirror node, so
+     * the hour's tally is a read rather than a counter somebody has to trust
+     * — and it survives a cold instance, which a counter in memory would not.
+     */
+    try {
+      const recent = await mirror.get<{ schedules?: ScheduleRow[] }>(
+        `/schedules?account.id=${AGENT}&limit=100&order=desc`,
+      );
+      const inTheHour = (recent?.schedules ?? []).filter((r) => {
+        const at = Math.floor(Number(String(r.consensus_timestamp ?? "0").split(".")[0]));
+        return Number.isFinite(at) && now - at < 3600;
+      }).length;
+      if (inTheHour >= SCHEDULES_PER_HOUR) {
+        return json(
+          {
+            asked,
+            error: "rate-limited",
+            message:
+              `this deployment creates at most ${SCHEDULES_PER_HOUR} schedules an hour and has ` +
+              `created ${inTheHour}. Each one costs Fallow about a cent and the survey is free, ` +
+              "so the spend is capped. The unsigned transaction from /api/fix costs nothing and " +
+              "still works in any Hedera wallet — or try again later.",
+            madeThisHour: inTheHour,
+            cap: SCHEDULES_PER_HOUR,
+          },
+          429,
+        );
+      }
+    } catch {
+      // A mirror node that will not answer cannot authorise spending either.
+      return json(
+        {
+          asked,
+          error: "upstream",
+          message:
+            "the mirror node would not say how many schedules have been created this hour, and " +
+            "this route will not spend without that bound. Use the unsigned bytes from /api/fix.",
+        },
+        503,
+      );
+    }
+
     try {
       const [{ AccountId, Client, Hbar, PrivateKey, ScheduleCreateTransaction }] =
         await Promise.all([import("@hiero-ledger/sdk")]);

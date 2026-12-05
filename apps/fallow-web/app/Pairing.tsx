@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { discover, type InjectedWallet } from "@/lib/evm";
+import { useState } from "react";
 
 /**
  * Pairing, built for the desktop extension rather than for a phone.
@@ -47,48 +46,17 @@ const WALLETS = [
   { name: "HashPack", webapp: "https://link.hashpack.app" },
 ] as const;
 
-export function Pairing({
-  uri, signing = false,
-}: {
-  uri: string;
-  qr?: string;
-  /**
-   * True when this pairing is for signing a fix, false when it is for paying.
-   *
-   * The distinction matters and getting it wrong would print a falsehood.
-   * This component is shared by both flows, and an injected EVM wallet can do
-   * exactly one of them: it can pay, because that is a value transfer on
-   * chain 295, and it cannot sign a staking fix, because that is a native
-   * transaction type with no precompile on mainnet. Saying "your wallet
-   * cannot do this" on the payment flow would be wrong.
-   */
-  signing?: boolean;
-}) {
+/*
+ * This briefly carried a paragraph explaining that an injected EVM wallet
+ * could not sign a fix. That was true when it was written and is not any
+ * more: the fix is scheduled now, and `AuthorizeFix` lets exactly those
+ * wallets authorise it. A page that tells somebody their wallet cannot do the
+ * thing the button beneath it does is worse than saying nothing, so it is
+ * gone rather than hedged.
+ */
+export function Pairing({ uri }: { uri: string; qr?: string }) {
   const [copied, setCopied] = useState(false);
 
-  /*
-   * Why the browser wallet sitting right there is not in this row.
-   *
-   * Somebody with Rabby or MetaMask installed clicks "Connect wallet", sees
-   * Kabila, Blade and HashPack, and reasonably asks where their wallet went —
-   * especially since the payment on this same site *does* accept it. The
-   * answer is not a preference and it is not an omission, so the page should
-   * say it rather than leave a dead end.
-   *
-   * A staking fix is a native CRYPTOUPDATEACCOUNT. The precompile that would
-   * expose it to the EVM is HIP-1522 at 0x16a, and it is not on mainnet:
-   * `eth_getCode` there returns `0x`, and a call to `stakeToNode` returns
-   * empty rather than reverting. The control makes that meaningful — the live
-   * HTS precompile at 0x167 returns code `0xfe` and *reverts* with
-   * CONTRACT_EXECUTION_EXCEPTION on a bad selector, which is what a
-   * precompile that exists does. So an injected wallet can buy a reading and
-   * cannot sign a fix, on this chain, today.
-   *
-   * Only shown when such a wallet actually announced itself. Telling somebody
-   * their wallet is unsupported when they do not have it is noise.
-   */
-  const [injected, setInjected] = useState<InjectedWallet[]>([]);
-  useEffect(() => discover(setInjected), []);
 
   async function copy() {
     try {
@@ -107,23 +75,6 @@ export function Pairing({
         Approve the connection in your wallet. Nothing is signed by connecting.
       </p>
 
-      {signing && injected.length > 0 && (
-        <p className="why" style={{ marginTop: 0, marginBottom: "0.8rem" }}>
-          <b>
-            {injected[0]?.name ?? "Your browser wallet"} cannot sign this one, and that is the
-            chain rather than us.
-          </b>{" "}
-          A staking fix is a native Hedera <span className="num">CRYPTOUPDATEACCOUNT</span>, and
-          the precompile that would expose it to the EVM — HIP-1522 at{" "}
-          <span className="num">0x…016a</span> — is not on mainnet:{" "}
-          <span className="num">eth_getCode</span> there returns <span className="num">0x</span>,
-          while a precompile that does exist returns <span className="num">0xfe</span> and reverts.
-          So {injected[0]?.name ?? "it"} can buy a reading here and cannot sign a fix.{" "}
-          <strong>Kabila or Blade below will sign it</strong> — both are Hedera wallets and neither
-          reads Blockaid, so neither shows the warning HashPack does. Or take the unsigned bytes
-          below and sign them in any Hedera tool.
-        </p>
-      )}
 
       <div className="fixbar" style={{ borderTop: 0, paddingTop: 0, marginTop: 0, flexWrap: "wrap" }}>
         {WALLETS.map((w, i) => (

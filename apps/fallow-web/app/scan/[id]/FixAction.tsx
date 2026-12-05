@@ -174,10 +174,7 @@ export function FixAction({ id, findingId }: { id: string; findingId: string }) 
         ) : null}
       </div>
 
-      {/* `signing`: this pairing is to sign a fix, which an injected EVM
-          wallet cannot do DIRECTLY on mainnet — see AuthorizeFix below for
-          the route that does work. The payment flow passes nothing. */}
-      {phase.s === "pairing" && <Pairing uri={phase.uri} signing />}
+      {phase.s === "pairing" && <Pairing uri={phase.uri} />}
 
       {/*
         * The browser-wallet route, which exists now.

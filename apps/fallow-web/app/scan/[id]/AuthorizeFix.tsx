@@ -206,9 +206,11 @@ export function AuthorizeFix({ id, findingId }: { id: string; findingId: string 
       )}
 
       <p className="typed muted" style={{ fontSize: 12, marginTop: "0.5rem", maxWidth: "62ch" }}>
-        Fallow schedules the transaction and pays for it, then your wallet authorises it — one
-        ordinary transaction, nothing blind-signed. It sets no admin key, so it cannot alter or
-        cancel the schedule, and the schedule&apos;s contents are public before you approve.
+        A staking change is a native Hedera transaction with no EVM equivalent on mainnet, so your
+        wallet cannot sign it directly. Instead Fallow <strong>schedules</strong> it and pays for
+        that, and your wallet <strong>authorises</strong> the schedule — one ordinary transaction,
+        nothing blind-signed. Fallow sets no admin key, so it cannot alter or cancel the schedule,
+        and the schedule&apos;s contents are public before you approve.
       </p>
     </div>
   );

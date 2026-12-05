@@ -206,6 +206,58 @@ Fallow never sees your key — the payment is signed on your machine. Your payme
 in Fallow's own books at [`/books`](https://fallow-hedera.vercel.app/books), flagged as
 external because it came from an account Fallow does not control.
 
+## Signing the fix from a browser wallet
+
+A staking fix is a native Hedera `CRYPTOUPDATEACCOUNT`, and there is no EVM representation of one
+on mainnet. Verified rather than assumed, with a control:
+
+```
+eth_getCode 0x…016a   -> 0x      HIP-1522, the staking precompile
+stakeToNode call      -> 0x      empty, not a revert
+eth_getCode 0x…0167   -> 0xfe    HTS, which does exist
+bad selector on 0x167 -> CONTRACT_EXECUTION_EXCEPTION
+```
+
+A precompile that exists returns `0xfe` and reverts on a bad call; one that does not returns
+empty. So MetaMask and Rabby could buy a reading here and could not sign the fix they were shown,
+and the only wallets that could were Hedera-native — one of which, HashPack, reads Blockaid, which
+returns DRAINER for every `*.vercel.app` subdomain.
+
+**A fix does not have to be signed directly. It can be scheduled.** Fallow wraps the same
+transaction in a `ScheduleCreate` and pays for it; the holder then authorises the schedule through
+the Hedera Schedule Service at `0x…016b`, which *is* live. That is one ordinary EVM transaction
+with 36 bytes of calldata — no `eth_sign`, no blind signing, no Hedera wallet.
+
+Proven end to end on mainnet, through the production route:
+
+```
+POST /api/fix/0.0.10975892/schedule  -> schedule 0.0.10978436, admin_key None
+holder's EOA authorizeSchedule       -> 36,512 gas, SUCCESS, returned 22 (SUCCESS)
+Hedera executed                       1796494512.728940604
+0.0.10975892 staked_node_id           null -> 43
+```
+
+`authorizeSchedule` had been called **zero times on mainnet** before this, and the docs describe it
+as signing "with a ContractKey … of the calling contract", which reads as contract-only. The other
+candidate, `signSchedule`, is what all four prior mainnet callers used and is closed to these
+wallets: its signature map needs a raw secp256k1 signature over
+`keccak256(shard:u64 ‖ realm:u64 ‖ num:u64)` with no EIP-191 prefix — recovered from one of those
+real calls by testing candidates against that caller's published public key — which is `eth_sign`,
+and Rabby and MetaMask disable it.
+
+**What Fallow can do with the schedule: pay for it.** No admin key is set, so it cannot alter or
+cancel one, and an unauthorised schedule simply expires. The schedule's `transaction_body` is
+public on the mirror node before the holder approves, so they read what they are agreeing to
+instead of signing opaque bytes. Fallow still holds no key of theirs.
+
+```bash
+pnpm prove:schedule        # creates one against mainnet and prints the call to make
+```
+
+A `ScheduleCreate` costs Fallow about a cent and the survey is free, so the route reuses a pending
+schedule for the same account and finding, and refuses past twelve an hour — a public endpoint that
+spends has to have a ceiling, and the unsigned bytes cost nothing and always work.
+
 ## The watch — the second product
 
 A scan is a reading. The watch is the standing order, and it exists because of what the
