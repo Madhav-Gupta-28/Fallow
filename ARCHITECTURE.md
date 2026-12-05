@@ -1507,7 +1507,7 @@ measured numbers rather than a promise.
 
 | | Tinybar | Source |
 | --- | --- | --- |
-| One paid call earns | **19,158,557** | $0.01 at $0.052196/HBAR, converted by `@fallow/x402` |
+| One paid call earns | **19,158,557** | $0.0086 at $0.045000/HBAR — priced in tinybar, so the dollar figure moves |
 | One HCS message costs Fallow | **356,025** | `CONSENSUSSUBMITMESSAGE` median over Fallow's own 14 |
 | …but it carries 100 findings | **3,560** each | one Merkle root per batch ([§6.6](#66-what-the-field-taught-us-and-what-we-did-differently)) |
 | Margin | **5,381×** | both sides measured, neither assumed |

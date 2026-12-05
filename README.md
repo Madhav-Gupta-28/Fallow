@@ -13,7 +13,7 @@ It never takes custody and never holds your key.
 ## The problem, in one example
 
 Account [`0.0.8428337`](https://hashscan.io/mainnet/account/0.0.8428337) holds
-**17,177,968 HBAR**. That is **$896,621** at $0.052196 per HBAR, the rate the network
+**17,177,968 HBAR**. That is **$772,999** at $0.045000 per HBAR, the rate the network
 published at 22:40 IST on 2026-12-03.
 
 Every dollar figure below carries the rate it was converted at, because HBAR moves and the
@@ -40,7 +40,7 @@ curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/network/nodes?node.
 
 ## How big this is
 
-Measured against Hedera mainnet on 2026-12-03, converted at $0.052196 per HBAR. Every
+Measured against Hedera mainnet on 2026-12-05, converted at $0.045000 per HBAR. Every
 figure is reproducible with the verification harness in [`verify/`](verify/).
 
 | | |

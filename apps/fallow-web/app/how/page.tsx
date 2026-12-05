@@ -89,6 +89,79 @@ export default function HowPage() {
       </section>
 
       <section className="section">
+        <p className="kicker">DECISIONS</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "22ch" }}>
+          What it refuses, and what that buys.
+        </h2>
+        {/*
+          * The differentiators were paragraphs, and a paragraph is a thing
+          * people skim. Each row is a capability deliberately not taken and
+          * the property that refusing it produces — which is the only reason
+          * any of them is worth refusing.
+          */}
+        <div className="table-wrap" style={{ marginTop: "1.1rem" }}>
+          <table className="ledger">
+            <thead>
+              <tr><th>Refused</th><th>What that buys</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>An oracle</td>
+                <td className="muted">the network publishes its own reward rate, so there is no feed to trust or to break</td>
+              </tr>
+              <tr>
+                <td>A model in the scan path</td>
+                <td className="muted">the same id read twice gives the same answer twice, and a judge can recompute it</td>
+              </tr>
+              <tr>
+                <td>Floating-point money</td>
+                <td className="muted">integer arithmetic throughout, so a figure cannot drift by a rounding mode</td>
+              </tr>
+              <tr>
+                <td>Your signature</td>
+                <td className="muted">the fix is handed over unsigned; a staking field is settable only by your own key</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section">
+        <p className="kicker">CHECK IT YOURSELF</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
+          Three claims, three commands.
+        </h2>
+        <div className="table-wrap" style={{ marginTop: "1.1rem" }}>
+          <table className="ledger">
+            <thead>
+              <tr><th>The claim</th><th>What proves it</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A retry is not charged twice</td>
+                <td className="typed" style={{ fontSize: 13 }}>pnpm prove:retry</td>
+              </tr>
+              <tr>
+                <td>The fix is handed over unsigned</td>
+                <td className="typed" style={{ fontSize: 13 }}>pnpm prove:unsigned</td>
+              </tr>
+              <tr>
+                <td>The browser payment path works</td>
+                <td className="typed" style={{ fontSize: 13 }}>pnpm prove:browser</td>
+              </tr>
+              <tr>
+                <td>The figures match the chain</td>
+                <td className="typed" style={{ fontSize: 13 }}>pnpm verify</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="typed muted" style={{ fontSize: 13, marginTop: "0.8rem" }}>
+          each one runs against mainnet and prints what it found, including when that is nothing
+        </p>
+      </section>
+
+      <section className="section">
         <p className="kicker">AND ON ITSELF</p>
         <h2 style={{ marginTop: "0.7rem", maxWidth: "19ch" }}>It ran the survey on its own treasury first.</h2>
         <p className="lede lede-wide" style={{ marginTop: "1rem" }}>

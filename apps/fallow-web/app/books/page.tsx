@@ -207,6 +207,30 @@ export default async function BooksPage() {
             anything and never whether it claimed too much, so books that overstated by nearly a
             whole HBAR reported a clean zero under a heading that said they matched.
           </p>
+        
+          {r.uncounted.length > 0 && (
+            <div style={{ marginTop: "1.4rem" }}>
+              <p className="kicker">ARRIVED, NOT COUNTED AS A SALE</p>
+              <div className="table-wrap" style={{ marginTop: "0.7rem" }}>
+                <table className="ledger">
+                  <tbody>
+                    {r.uncounted.map((u, i) => (
+                      <tr key={`${u.payer}:${i}`}>
+                        <td className="typed" style={{ fontSize: 14 }}>{u.payer}</td>
+                        <td className="num">{hbar(u.amountTinybar)} ℏ</td>
+                        <td className="muted" style={{ fontSize: 14 }}>{u.why}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="typed muted" style={{ fontSize: 13, marginTop: "0.7rem" }}>
+                money that reached this account and is in none of the figures above. Dropping it is
+                right — seed capital is not income — but dropping it in silence is how every other
+                fault on this page stayed hidden, so it is listed instead.
+              </p>
+            </div>
+          )}
         </section>
       )}
 

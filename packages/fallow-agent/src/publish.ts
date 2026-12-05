@@ -316,8 +316,28 @@ export type RevenueLine = {
   readonly external: boolean;
 };
 
+/** A credit that arrived but was not counted as a sale, and why. */
+export type UncountedCredit = {
+  readonly payer: string;
+  readonly amountTinybar: bigint;
+  readonly transactionId: string;
+  readonly why: string;
+};
+
 export type RevenueReconciliation = {
   readonly received: readonly RevenueLine[];
+  /**
+   * Money that arrived and is not in the figures above.
+   *
+   * Dropping a credit is usually right — a 500,000,000 tinybar transfer to
+   * fund this agent is not somebody buying a scan, and counting it would
+   * turn seed capital into income. Dropping it SILENTLY is not right, and
+   * was the shape of every other fault found in these books: a check that
+   * says nothing when it rejects something. Whatever is rejected is listed
+   * here with the reason, so the difference between what arrived and what
+   * was counted is always visible rather than inferred.
+   */
+  readonly uncounted: readonly UncountedCredit[];
   readonly receivedTinybar: bigint;
   readonly externalTinybar: bigint;
   readonly bookedTinybar: bigint;
@@ -404,6 +424,7 @@ export async function reconcileRevenue(
   );
 
   const received: RevenueLine[] = [];
+  const uncounted: UncountedCredit[] = [];
   for (const t of items) {
     if (t.result !== "SUCCESS") continue;
     if (Number(t.nonce ?? 0) !== 0) continue;
@@ -482,9 +503,17 @@ export async function reconcileRevenue(
       debits.find((d) => d.amount >= credit)?.account;
     if (!payer) continue;
 
-    // A credit that is not a price we quote is not a sale. It is kept out of
-    // revenue entirely rather than attributed to anybody.
-    if (prices.size > 0 && !prices.has(credit)) continue;
+    // A credit that is not a price we quote is not a sale — but it is
+    // disclosed rather than dropped in silence.
+    if (prices.size > 0 && !prices.has(credit)) {
+      uncounted.push({
+        payer,
+        amountTinybar: credit,
+        transactionId: t.transaction_id ?? "",
+        why: "not one of the prices this agent quotes",
+      });
+      continue;
+    }
 
     received.push({
       payer,
@@ -503,6 +532,7 @@ export async function reconcileRevenue(
 
   return {
     received,
+    uncounted,
     receivedTinybar,
     externalTinybar,
     bookedTinybar: booked,

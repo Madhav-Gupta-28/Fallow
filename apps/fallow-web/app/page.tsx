@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { runScan } from "@/lib/scan";
 import { SurveyForm } from "./SurveyForm";
+import { Loop } from "./Loop";
+import { UseCases } from "./UseCases";
 import Link from "next/link";
 
 /*
@@ -76,6 +78,13 @@ export default function Home() {
       </p>
 
       <SurveyForm placeholder="0.0.8428337" />
+
+      {/* Three accounts that are not ours have paid for this. It was provable
+          and invisible, which is the worst combination a claim can have. */}
+      <p className="typed muted" style={{ fontSize: 14, marginTop: "0.9rem" }}>
+        <Link className="lnk" href="/books">3 accounts that aren&apos;t ours have paid for this</Link>
+        {" "}· it pays for its own inputs on mainnet too
+      </p>
 
       <Suspense fallback={<ExhibitSkeleton />}>
         <Exhibit />
@@ -162,6 +171,22 @@ export default function Home() {
           The whole network fixes 115 a day. It is not cost, and it is not laziness —{" "}
           <strong>nobody is told.</strong>
         </p>
+      </section>
+
+      <section className="section">
+        <p className="kicker">WHO IT IS FOR</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "20ch" }}>
+          Three people, one reading.
+        </h2>
+        <UseCases />
+      </section>
+
+      <section className="section">
+        <p className="kicker">IT IS AN AGENT, NOT A WEBSITE</p>
+        <h2 style={{ marginTop: "0.7rem", maxWidth: "22ch" }}>
+          It gets paid, and it <span className="hl">pays</span>.
+        </h2>
+        <Loop />
       </section>
 
       <section className="section">
