@@ -173,7 +173,9 @@ export function FixAction({ id, findingId }: { id: string; findingId: string }) 
         ) : null}
       </div>
 
-      {phase.s === "pairing" && <Pairing uri={phase.uri} />}
+      {/* `signing`: this pairing is to sign a fix, which an injected EVM
+          wallet cannot do on mainnet. The payment flow passes nothing. */}
+      {phase.s === "pairing" && <Pairing uri={phase.uri} signing />}
 
       {wrongAccount && (
         <p className="why" style={{ borderLeftColor: "var(--loss)" }}>
