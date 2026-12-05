@@ -23,17 +23,6 @@ export function fixtureFile(name: string): RawFixture {
   return JSON.parse(readFileSync(join(FIXTURES, name + ".json"), "utf8")) as RawFixture;
 }
 
-/** Fixtures that describe one ID and its kind. Selected by content, not name. */
-export function fixtureList(): string[] {
-  return readdirSync(FIXTURES)
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => f.slice(0, -5))
-    .filter((name) => {
-      const raw = JSON.parse(readFileSync(join(FIXTURES, name + ".json"), "utf8")) as Record<string, unknown>;
-      return typeof raw["expected_kind"] === "string";
-    })
-    .sort();
-}
 
 export function networkFixture(name = "network"): NetworkSnapshot {
   const raw = JSON.parse(readFileSync(join(FIXTURES, name + ".json"), "utf8"));

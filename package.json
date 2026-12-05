@@ -13,7 +13,14 @@
     "verify:slow": "python3 -I verify/verify_slow.py",
     "agent": "node --env-file=.env.local scripts/agent.ts",
     "buy": "node --env-file=.env.local scripts/buy.ts",
-    "make-buyer": "node --env-file=.env.local scripts/make-buyer.ts"
+    "make-buyer": "node --env-file=.env.local scripts/make-buyer.ts",
+    "buy:live": "node --env-file=.env.local scripts/live-buy.ts",
+    "buy:watch": "node --env-file=.env.local scripts/pay-watch.ts",
+    "buy:inference": "node --env-file=.env.local scripts/buy-inference.ts",
+    "fund-buyer": "node --env-file=.env.local scripts/fund-buyer.ts",
+    "prove:retry": "node --env-file=.env.local scripts/retry-test.ts",
+    "prove:unsigned": "node scripts/verify-fix.mjs",
+    "prove:browser": "node --env-file=.env.local scripts/prove-browser-pay.ts"
   },
   "license": "MIT",
   "devDependencies": {
