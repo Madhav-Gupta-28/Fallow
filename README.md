@@ -9,7 +9,9 @@
 **Paste any Hedera id. Fallow reads the public mirror node, prices what that id is losing a year
 with the field behind every figure, and hands you the one transaction that fixes it — unsigned.**
 It is an agent, not a website: it has its own Hedera account, sells the same survey to other agents
-over x402, and publishes revenue and cost to a topic anyone can replay.
+over x402, and publishes revenue and cost to a topic anyone can replay. A browser wallet cannot sign
+a native Hedera staking change — so Fallow schedules it instead, and **all four `authorizeSchedule`
+calls ever made on Hedera mainnet came through this project.**
 
 ![tests](https://img.shields.io/badge/tests-175%20passing-2E7D5B)
 ![verify](https://img.shields.io/badge/pnpm%20verify-81%20checks%20vs%20mainnet-2E7D5B)
@@ -33,8 +35,9 @@ over x402, and publishes revenue and cost to a topic anyone can replay.
 
 Account [`0.0.8428337`](https://hashscan.io/mainnet/account/0.0.8428337) holds **17,177,968 HBAR**,
 staked to node 2. Node 2 left the address book in July 2025, so it has earned **nothing since
-22 July 2025** against the ~311,000 HBAR a year that balance should accrue. The wallet says
-*staked*. HashScan says *staked*. A reward is still shown as pending.
+22 July 2025** against the ~311,000 HBAR a year that balance should accrue — **about $16,000**, at
+the rate Hedera published on 6 December 2026, which the live page re-reads on every load. The wallet
+says *staked*. HashScan says *staked*. A reward is still shown as pending.
 
 It is not one account. Swept across every mainnet account holding ≥100,000 HBAR on 2026-12-05:
 
@@ -64,6 +67,16 @@ hold can be frozen under you or quietly take a bigger cut, rewards you earned la
   Fallow could not take custody if it wanted to.
 - **No oracle in the path.** HBAR→USD is Hedera's own `/network/exchangerate`, and the rate travels
   with every figure it produced.
+
+One finding, exactly as the API returned it on 6 December 2026 — this is the whole contract:
+
+```
+dead-node-zero                                     costed · 311,679 HBAR / yr
+  /accounts/0.0.8428337       staked_node_id       2
+  /network/nodes              node 2 present       false
+  /accounts/0.0.8428337       pending_reward       1374230720
+  remedy                      set-staked-node  →   43
+```
 
 > 🔓 **Try it** — [fallow-hedera.vercel.app](https://fallow-hedera.vercel.app). No login, no wallet,
 > nothing signed. The whole survey is `GET`, so a scan of an id you have never seen is exactly as
@@ -119,7 +132,9 @@ Take any one of these away and the design stops working.
 
 ## Proven on mainnet
 
-Everything below is **Hedera mainnet**. There is no testnet deployment of this project.
+Everything below is **Hedera mainnet**; there is no testnet deployment of this project. Read on
+**6 December 2026** — these move with every sale, and the `curl` under the table recomputes all of
+them from the chain.
 
 |  |  |
 | --- | --- |
@@ -282,7 +297,8 @@ instruction. Both rails read one definition, [`sales.ts`](packages/fallow-agent/
 
 - **No custody is possible, not merely declined** — staking fields need the account's own key.
 - **Settlement precedes the work**, so a replayed x402 payment buys nothing.
-- **An `Idempotency-Key` that is not unique is refused**, not ignored, and not honoured.
+- **A guessable `Idempotency-Key` is refused** — honouring one would hand a buyer's paid answer to
+  whoever guessed it, and ignoring it would quietly charge them twice.
 - **A payment is checked against the chain** — `/api/pay/claim` reads the transaction and checks
   success, credit, amount, the memo naming the id, and recency.
 - **The schedule route is capped globally** at twelve an hour, counted from the chain.
@@ -291,7 +307,7 @@ instruction. Both rails read one definition, [`sales.ts`](packages/fallow-agent/
 
 ## Known limits
 
-- **§5 is not met today** — net −92,807,322 tinybar, and `/api/books` says so.
+- **§5 is not met today** — see above; `/api/books` reports it `false` on every read.
 - **The watch does not notify you.** It publishes a verifiable daily check; reporting a *change*
   needs the previous observation stored, and a Merkle root cannot be read back into it.
 - **A contract's staking fix cannot be scheduled this way** — it is a `ContractUpdate`. The unsigned
