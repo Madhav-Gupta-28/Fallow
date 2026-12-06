@@ -288,8 +288,8 @@ instruction. Both rails read one definition, [`sales.ts`](packages/fallow-agent/
   **before** the work, so a replay buys nothing and no replay table is needed
 - **Signing** — `@hiero-ledger/sdk` 2.90.1, server-side only · HIP-820
   `hedera_signAndExecuteTransaction` · `authorizeSchedule` on `0x…016b`
-- **Front end** — Next.js 15 · React Server Components · no chain library and no wallet SDK in the
-  bundle · money routes `force-dynamic`
+- **Front end** — Next.js 16 · React 19 · React Server Components · no chain library and no wallet
+  SDK in the bundle · money routes `force-dynamic`
 - **Quality** — **175 tests**, offline, over snapshots recorded from mainnet · **81 live checks** in
   `verify/`, non-zero exit on divergence
 
