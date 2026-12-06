@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { runScan } from "@/lib/scan";
+import { readBooks } from "@/lib/books";
 import { SurveyForm } from "./SurveyForm";
 import { Loop } from "./Loop";
 import { UseCases } from "./UseCases";
@@ -91,11 +92,13 @@ export default function Home() {
 
       <SurveyForm placeholder="0.0.8428337" />
 
-      {/* Three accounts that are not ours have paid for this. It was provable
-          and invisible, which is the worst combination a claim can have. */}
-      <p className="typed muted" style={{ fontSize: 14, marginTop: "0.9rem" }}>
-        <Link className="lnk" href="/books">3 accounts that aren&apos;t ours have paid for this</Link>
-      </p>
+      {/* Accounts that are not ours have paid for this. It was provable and
+          invisible, which is the worst combination a claim can have — and the
+          count is read from the chain, because the hardcoded "3" was still
+          saying three on the day the fifth buyer paid. */}
+      <Suspense fallback={<PaidByLink />}>
+        <PaidBy />
+      </Suspense>
 
       <Suspense fallback={<ExhibitSkeleton />}>
         <Exhibit />
@@ -229,6 +232,39 @@ export default function Home() {
         <Loop />
       </section>
     </main>
+  );
+}
+
+/**
+ * How many strangers have paid, counted from the chain rather than recalled.
+ *
+ * Suspended on its own so the headline and the box a visitor came here to
+ * type in are never waiting on a topic replay, and wrapped so that a mirror
+ * node having a bad minute costs the sentence its number, not the page.
+ */
+async function PaidBy() {
+  let n = 0;
+  try {
+    ({ externalPayerCount: n } = await readBooks());
+  } catch {
+    n = 0;
+  }
+  if (n < 1) return <PaidByLink />;
+  return (
+    <p className="typed muted" style={{ fontSize: 14, marginTop: "0.9rem" }}>
+      <Link className="lnk" href="/books">
+        {n} account{n === 1 ? "" : "s"} that aren&apos;t ours have paid for this
+      </Link>
+    </p>
+  );
+}
+
+/** The same line with the count left out, for when the chain will not say. */
+function PaidByLink() {
+  return (
+    <p className="typed muted" style={{ fontSize: 14, marginTop: "0.9rem" }}>
+      <Link className="lnk" href="/books">Accounts that aren&apos;t ours have paid for this</Link>
+    </p>
   );
 }
 

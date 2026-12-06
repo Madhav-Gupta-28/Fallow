@@ -148,6 +148,16 @@ export type BooksView = {
    * good answer; a name here is a disclosure, not an accusation.
    */
   readonly payersToJudge: readonly PayerNote[];
+  /**
+   * How many accounts that are not ours have paid, from the chain.
+   *
+   * The homepage used to state this as the literal "3", which was true when
+   * it was written and understated by two the day a fourth and fifth buyer
+   * arrived. A figure nobody re-reads drifts away from the thing it
+   * describes, which is the entire argument of this project, so the page it
+   * is printed on now derives it rather than remembering it.
+   */
+  readonly externalPayerCount: number;
   readonly topicId: string;
   readonly agentAccount: string;
   readonly network: "mainnet" | "testnet" | "other";
@@ -217,7 +227,8 @@ async function computeBooks(): Promise<BooksView> {
 
   if (!TOPIC) {
     return {
-      ...common, reconciliation: null, payersToJudge: [], live: false, balanceTinybar: "0", balanceStale: true,
+      ...common, reconciliation: null, payersToJudge: [], externalPayerCount: 0,
+      live: false, balanceTinybar: "0", balanceStale: true,
       books: EMPTY_BOOKS, solvency: sustainability(EMPTY_BOOKS, 0n),
       measured: measuredUnitCost(EMPTY_BOOKS),
       ordering: [], unreadable: [], hashscan: null,
@@ -388,6 +399,7 @@ async function computeBooks(): Promise<BooksView> {
     ...common,
     reconciliation,
     payersToJudge,
+    externalPayerCount: chainExternal?.payers.length ?? books.externalPayers.length,
     live: books.lastSeq !== null,
     balanceTinybar: balance.toString(),
     balanceStale,
