@@ -72,21 +72,21 @@ hold can be frozen under you or quietly take a bigger cut, rewards you earned la
 ## How it works
 
 One id, from a paste to an account that earns again.
-**Amber is Fallow's code, blue is Hedera doing the work, green is an ending.**
+**Amber is Fallow's code, blue is what happens on Hedera, green is an ending.**
 
 ```mermaid
 flowchart TD
     A([paste any Hedera id<br/>no wallet · nothing signed]):::enter
     A --> B[detect · four mirror probes at once<br/>contract wins over account]:::ours
-    B --> C[snapshot · 13 GETs in all<br/>balance · staking · rewards · tokens · allowances]:::ours
+    B --> C[snapshot · balance · staking · rewards<br/>tokens · allowances — 13 GETs for the whole survey]:::ours
     C --> D[26 checks · pure<br/>no network, no clock, no signer]:::ours
     D --> E{can it be priced?}
-    E -- no --> F([flagged · the field it came from,<br/>and no number]):::done
+    E -- no --> F([flagged or info · the field it<br/>came from, and no number]):::done
     E -- yes --> G[the one transaction that fixes it<br/>249 bytes · one field · unsigned]:::ours
     G --> H{what can the holder sign?}
     H -- Hedera wallet --> I[signs the bytes]:::hedera
     H -- MetaMask · Rabby --> J[Fallow books a ScheduleCreate<br/>and sets no admin key]:::ours
-    J --> K[authorizeSchedule on 0x…016b<br/>from their own EOA · 0 HBAR · 36,512 gas]:::hedera
+    J --> K[authorizeSchedule on 0x…016b<br/>from their own EOA · 0 HBAR · 36,512 gas used]:::hedera
     I --> L[CryptoUpdateAccount]:::hedera
     K --> L
     L --> M([staked_node_id changes ·<br/>the account earns again]):::done
@@ -215,23 +215,23 @@ flowchart LR
         direction TB
         MN[(Mirror Node<br/>every read)]
         HCS[Consensus Service<br/>topic 0.0.10975851]
-        HSS[Schedule Service<br/>HIP-755 · 0x…016b]
+        HSS[Schedule Service<br/>holds the schedule · and HIP-755<br/>authorizeSchedule at 0x…016b]
         ACC[Agent account<br/>0.0.10975841]
     end
 
     H1 -->|paste an id| WEB
     H2 -->|402, settled before the work| WEB
-    H2 -->|HBAR or USDC| ACC
+    H2 -->|Blocky402 settles it<br/>and pays the Hedera fee| ACC
     WEB --- MIR --- CORE
     WEB --- TX
     WEB --- AG
     MIR -->|13 GETs| MN
-    AG -->|writes · replays| HCS
+    AG -->|writes records| HCS
     TX -->|unsigned bytes| H3
-    WEB -->|ScheduleCreate, no admin key| HSS
+    WEB -->|native ScheduleCreate<br/>no admin key| HSS
     H3 -->|authorizeSchedule| HSS
-    HSS --> MN
-    HCS -.->|readable by anyone| MN
+    HSS -->|executes the scheduled<br/>CryptoUpdateAccount| MN
+    HCS -.->|replayed through| MN
 
     classDef ours fill:#C2762A,stroke:#8A5219,color:#FFFFFF
     classDef hedera fill:#2563EB,stroke:#1E40AF,color:#FFFFFF
